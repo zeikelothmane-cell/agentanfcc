@@ -26,9 +26,9 @@ export default function PortalLaunch({ draft }: { draft: Draft }) {
     return () => { pending.current = null; window.removeEventListener('message', receive) }
   }, [JSON.stringify(draft)])
   function start() {
-    if (Object.entries(draft.fields).some(([key,value]) => key !== 'TextBoxEmail' && !value.trim()) ||
+    if (Object.entries(draft.fields).some(([key,value]) => key !== 'TextBoxEmail' && key !== 'TextBoxAdresse' && !value.trim()) ||
         !draft.titles.length || draft.titles.some(t => !t.office.trim() || !t.number || !t.index.trim())) {
-      setNotice('Complétez les noms français et arabes, la CIN, l’adresse, la conservation, le numéro et l’indice de chaque titre.')
+      setNotice('Complétez les noms français et arabes, la CIN, la conservation, le numéro et l’indice de chaque titre.')
       return
     }
     const titles = draft.titles.map(normalizeTitle)

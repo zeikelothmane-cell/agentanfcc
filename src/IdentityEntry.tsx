@@ -51,7 +51,7 @@ export default function IdentityEntry({value,update,busy,onScan}:Props){
         </div>
       })}
       <label>Numéro de CIN<input className="input" value={value.cin} onChange={e=>edit('cin',e.target.value)}/></label>
-      <label>Adresse<input className="input" dir="auto" value={value.address} onChange={e=>edit('address',e.target.value)}/></label>
+      <label>Adresse (facultative)<input className="input" dir="auto" value={value.address} onChange={e=>edit('address',e.target.value)}/></label>
     </div>
   </fieldset>
 }
