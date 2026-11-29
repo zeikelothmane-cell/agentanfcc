@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { normalizeTitle, officeIndices, officeSpecialIndices } from './conservations'
+import { duplicateTitle } from './titleImport'
 import assistant from './portal-assistant.js?raw'
 
 const portal = 'https://www.ancfcc.gov.ma'
-const favourite = 'javascript:' + encodeURIComponent('void ' + assistant.slice(assistant.indexOf('(async')))
+const embeddedFavourite = 'javascript:' + encodeURIComponent('void ' + assistant.slice(assistant.indexOf('(async')))
+const loader = `(()=>{if(location.origin!=='https://www.ancfcc.gov.ma'){alert('Ouvrez le formulaire officiel depuis votre dossier.');return}if(window.__ancfccAssistant){window.__ancfccAssistant.resume();return}if(document.getElementById('ancfcc-loader'))return;const s=document.createElement('script');s.id='ancfcc-loader';s.src='https://ancfcc-agent-pro.onrender.com/portal-assistant.js?t='+Date.now();s.onload=()=>s.remove();s.onerror=()=>{s.remove();alert('Chargement impossible. Dans l’agent, copiez le favori de secours.');};document.head.append(s)})()`
+const favourite = 'javascript:' + encodeURIComponent('void '+loader)
 type Title = { office: string; number: string; index: string; special: string }
 type Draft = { fields: Record<string,string>; titles: Title[] }
 
 export default function PortalLaunch({ draft }: { draft: Draft }) {
   const pending = useRef<{tab: Window; draft: Draft; expires: number} | null>(null)
   const [notice, setNotice] = useState('')
-  const [showCode, setShowCode] = useState(false)
+  const [showCode, setShowCode] = useState('')
   useEffect(() => {
     pending.current = null
     const receive = (event: MessageEvent) => {
@@ -32,6 +35,11 @@ export default function PortalLaunch({ draft }: { draft: Draft }) {
       return
     }
     const titles = draft.titles.map(normalizeTitle)
+    const duplicate = duplicateTitle(titles)
+    if (duplicate >= 0) {
+      setNotice(`Le titre ${duplicate+1} est déjà présent dans le dossier. Retirez le doublon.`)
+      return
+    }
     for (const [i,title] of titles.entries()) {
       if (!Object.hasOwn(officeIndices,title.office)) {
         setNotice(`Titre ${i+1} — choisissez une conservation dans la liste officielle.`)
@@ -57,12 +65,16 @@ export default function PortalLaunch({ draft }: { draft: Draft }) {
   }
   return <div className="space-y-3">
     <details><summary>Installer le favori « Remplir ANCFCC » dans votre navigateur</summary>
-      <p>Pour activer l’ajout automatique de plusieurs titres, recopiez cette adresse dans votre favori existant. Une seule fois, ajoutez cette page aux favoris. Modifiez ce favori, nommez-le « Remplir ANCFCC » et remplacez son adresse par le code copié ci-dessous.</p>
+      <p>Remplacez une fois l’URL de votre favori « Remplir ANCFCC » par cette adresse. Il chargera ensuite la version actuelle à chaque nouvelle ouverture du portail.</p>
       <button type="button" className="rounded-lg border p-2" onClick={async () => {
         try { await navigator.clipboard.writeText(favourite); setNotice('Adresse du favori copiée.') }
-        catch { setShowCode(true) }
+        catch { setShowCode(favourite) }
       }}>Copier l’adresse du favori</button>
-      {showCode && <textarea aria-label="Adresse à copier" readOnly value={favourite} onFocus={e=>e.target.select()} />}
+      {showCode && <textarea aria-label="Adresse à copier" readOnly value={showCode} onFocus={e=>e.target.select()} />}
+      <button type="button" className="ml-2 underline text-sm" onClick={async()=>{
+        try { await navigator.clipboard.writeText(embeddedFavourite); setNotice('Favori de secours copié. Il faudra le recopier après les prochaines mises à jour.') }
+        catch { setShowCode(embeddedFavourite) }
+      }}>Copier le favori de secours</button>
     </details>
     <button type="button" className="w-full rounded-xl bg-forest p-3 text-white" onClick={start}>Ouvrir et préremplir le formulaire officiel</button>
     <p className="text-sm">Dans le nouvel onglet, activez le favori. Saisissez le CAPTCHA puis acceptez les mentions légales pour continuer sur le portail.</p>

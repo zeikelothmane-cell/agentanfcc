@@ -4,6 +4,7 @@ import { supabase } from './session'
 import type { Client } from './types'
 
 import { normalizeTitle, officeIndices, officeSpecialIndices } from './conservations'
+import TitlePaste from './TitlePaste'
 import PortalLaunch from './PortalLaunch'
 type Title = { office: string; number: string; index: string; special: string }
 type Saved = {last_fr:string|null;first_fr:string|null;identity_number:string|null;id:string;client_id:string;last_ar:string;first_ar:string;address:string;email:string;titles:Title[];step:number;cpp:string;updated_at:string}
@@ -81,6 +82,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  {titles.length>1&&<button type="button" onClick={()=>setTitles(old=>old.filter((_,j)=>j!==i))}>Retirer ce titre</button>}
  </div>})}
  <button className="rounded-lg border p-3" onClick={()=>setTitles(old=>[...old,{...emptyTitle(),office:old[0]?.office||''}])}>+ Ajouter un titre</button>
+ <TitlePaste titles={titles} setTitles={setTitles}/>
  <PortalLaunch draft={{fields:{TextBoxNom:identity.last,TextBoxPrenom:identity.first,TextBoxIdentifiant:identity.cin,TextBoxNomAr:lastAr,TextBoxPrenomAr:firstAr,TextBoxAdresse:address,TextBoxEmail:email},titles}}/>
  <a href="https://www.ancfcc.gov.ma/certificatspage/" target="_blank" rel="noopener noreferrer" className="underline">Ouvrir le portail en saisie manuelle</a>
  </div>

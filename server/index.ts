@@ -18,6 +18,12 @@ app.use(helmet({ contentSecurityPolicy: false, crossOriginOpenerPolicy: { policy
 app.use(cors({origin:false}))
 app.use(express.json({ limit: '2mb' }))
 
+app.get('/portal-assistant.js', (_req,res) => {
+  res.set('Cache-Control','no-store')
+  res.set('Cross-Origin-Resource-Policy','cross-origin')
+  res.type('application/javascript').sendFile(fileURLToPath(new URL('../src/portal-assistant.js',import.meta.url)))
+})
+
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, mode: automation.mode })
 })
