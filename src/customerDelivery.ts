@@ -20,8 +20,9 @@ export function whatsappNumber(phone:string){
  if(/^(?:\+|00)[1-9]\d{7,14}$/.test(value))return value.replace(/^(?:\+|00)/,'')
  return ''
 }
-const documents:Record<AncfccService,string>={property:'votre certificat de propriété',plan:'votre plan cadastral',area:'votre calcul de contenance'}
-export function deliveryMessage(service:AncfccService){
+export type DeliveryService=AncfccService|'commercial_register'
+const documents:Record<DeliveryService,string>={property:'votre certificat de propriété',plan:'votre plan cadastral',area:'votre calcul de contenance',commercial_register:'votre extrait du registre du commerce'}
+export function deliveryMessage(service:DeliveryService){
  return 'Bonjour,\nVous trouverez en pièce jointe '+documents[service]+'.\nBonne journée,\nIGL Fès'
 }
 export function whatsappDraft(phone:string,message:string){
