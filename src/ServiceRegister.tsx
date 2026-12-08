@@ -169,8 +169,17 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
     </div>
     </div>
     {busy ? <p role="status">Chargement…</p> : error ? <p role="alert">L’historique est indisponible.</p> : <>
-      <p className={mode==='manage' ? 'dossier-count' : 'font-semibold'}>{total} {total===1 ? 'dossier' : 'dossiers'}{mode!=='manage' && ` · ${amount(fees)} de frais de service facturés`}</p>
-      {mode!=='manage' && <ul className="text-sm">{serviceOptions.map(service => <li key={service}>{services[service].label} · {summary.filter(row => row.service === service).reduce((sum, row) => sum + Number(row.dossiers), 0)}</li>)}</ul>}
+      {mode==='manage' ? <p className="dossier-count">{total} {total===1 ? 'dossier' : 'dossiers'}</p> : <>
+        <dl className="studio-metrics">
+          <div><dt>Dossiers enregistrés</dt><dd>{total}</dd></div>
+          <div><dt>Frais de service facturés</dt><dd>{amount(fees)}</dd></div>
+        </dl>
+        <ul className="studio-breakdown">{serviceOptions.map(service => {
+          const Icon = dossierIcons[service]
+          const count = summary.filter(row => row.service === service).reduce((sum, row) => sum + Number(row.dossiers), 0)
+          return <li key={service}><Icon size={17} aria-hidden="true"/><span>{services[service].label}</span><strong>{count}</strong></li>
+        })}</ul>
+      </>}
       {period !== 'day' && byPeriod.size > 0 && <table className="w-full text-left text-sm">
         <thead><tr><th>{period === 'year' ? 'Mois' : 'Jour'}</th><th>Dossiers</th><th>Frais de service</th></tr></thead>
         <tbody>{[...byPeriod].map(([key, value]) => <tr key={key} className="border-t"><td>{period === 'year' ? key.slice(0, 7) : key}</td><td>{value.count}</td><td>{amount(value.cents / 100)}</td></tr>)}</tbody>

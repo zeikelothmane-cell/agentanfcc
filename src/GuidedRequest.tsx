@@ -1,4 +1,4 @@
-import { TriangleAlert, ArrowRight, FileCheck2, FolderOpen, IdCard, Landmark, Layers3, Map, Plus, Ruler, Ticket, Trash2 } from 'lucide-react'
+import { TriangleAlert, ArrowRight, ArrowUpRight, FileCheck2, FolderOpen, IdCard, Landmark, Layers3, Map, Plus, Ruler, Ticket, Trash2 } from 'lucide-react'
 import IdentityEntry, { emptyIdentity, arabicValues, type Identity } from './IdentityEntry'
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from './session'
@@ -190,7 +190,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
   <div className="guided-hero-mark" aria-hidden="true"><Landmark size={26} strokeWidth={1.5}/></div>
   <div className="relative">
    <h1>Assistant ANCFCC</h1>
-   <p>Préparez une demande et enregistrez son code CPP.</p>
+   <p>Choisissez le document demandé par votre client.</p>
   </div>
  </header>
  <section ref={picker} aria-labelledby="guided-services" className="space-y-3 scroll-mt-24">
@@ -206,7 +206,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
   <div className="guided-services" aria-label="Service demandé">
    {serviceOptions.map((option,index)=>{
     const Icon=serviceIcons[option]
-    return <button key={option} ref={index===0?serviceInput:undefined} type="button" className="guided-service"
+    return <button key={option} ref={index===0?serviceInput:undefined} type="button" className="guided-service" data-service={option}
      disabled={busy||scanBusy} aria-pressed={selectedService===option} aria-controls={selectedService?'guided-form':undefined}
      onClick={()=>{if(option!==selectedService){lastAlarm.current='';setDuplicateAlarm(false)}setService(option);setTitles(old=>old.map(title=>normalizeTitle(title,option)))}}>
      <span className="guided-service-icon"><Icon size={23} strokeWidth={1.7}/></span>
@@ -214,14 +214,14 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
       <strong>{services[option].label}</strong>
       <span>{amount(services[option].fee)} <span aria-hidden="true">·</span> Tarif ANCFCC</span>
      </span>
-     <ArrowRight className="guided-service-arrow" size={18} aria-hidden="true"/>
+     <span className="guided-service-arrow"><ArrowUpRight size={19} aria-hidden="true"/></span>
     </button>
    })}
   </div>
  </section>
  {registerMessage.startsWith('Dossier enregistré')&&<p role="status" className="guided-success">{registerMessage}</p>}
  {message&&!selectedService&&<p role="status">{message}</p>}
- {selectedService&&<div id="guided-form" className="guided-form">
+ {selectedService&&<div id="guided-form" className="guided-form studio-section-enter">
   <div className="guided-form-title">
    <h2>{services[service].label}</h2>
    <button type="button" disabled={busy||scanBusy} onClick={reset} className="guided-button guided-button-secondary"><Plus size={17}/> Nouveau dossier</button>

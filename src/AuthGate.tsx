@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowRight, LockKeyhole } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { supabase } from './session'
 import { StudioBrand, StudioVisual } from './StudioVisual'
 import type { Session } from '@supabase/supabase-js'
@@ -44,17 +44,15 @@ export default function AuthGate({children}: {children: (onSignOut: () => void) 
     <div className="studio-login-pane">
       <StudioBrand/>
       <form className="studio-login-form" onSubmit={signIn}>
-        <span className="studio-login-lock"><LockKeyhole size={23} aria-hidden="true"/></span>
-        <h1>Connexion</h1>
+        <h1>Votre espace<br/><span>Agent Pro.</span></h1>
         <label>Email<input className="input" type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
         <label>Mot de passe<input className="input" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
         {error && <p className="text-red-700" role="alert">{error}</p>}
-        <button type="submit" disabled={busy} className="studio-button studio-button-dark">{busy?'Connexion…':'Se connecter'} <ArrowRight size={18}/></button>
+        <button type="submit" disabled={busy} className="studio-action studio-action-dark"><span>{busy?'Connexion…':'Se connecter'}</span><span className="studio-action-arrow"><ArrowUpRight size={18} aria-hidden="true"/></span></button>
       </form>
     </div>
     <div className="studio-login-art">
       <StudioVisual/>
-      <p>Vos demandes foncières,<br/>au même endroit.</p>
     </div>
   </main>
 }

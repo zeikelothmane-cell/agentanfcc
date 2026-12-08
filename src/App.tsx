@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, ArrowRight, FileText, LayoutDashboard, Menu, Pencil, Plus, Search, ShieldCheck, Trash2, Users, WalletCards, X } from 'lucide-react'
+import { AlertCircle, ArrowRight, ArrowUpRight, FileText, LayoutDashboard, Menu, Pencil, Plus, Search, ShieldCheck, Trash2, Users, WalletCards, X } from 'lucide-react'
 import IdentityEntry, { emptyIdentity, arabicValues, type Identity } from './IdentityEntry'
 import GuidedRequest from './GuidedRequest'
 import ServiceRegister from './ServiceRegister'
@@ -63,25 +63,29 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
       </div>
     </header>
     <main className="studio-main">
-      <div className="studio-content">
+      <div key={section} className="studio-content studio-section-enter">
         {error && <p role="alert" className="flex gap-2 rounded-xl bg-red-50 p-4 text-red-700"><AlertCircle size={17}/>{error}</p>}
         {section==='dashboard' && <>
           <section className="studio-hero">
             <div className="studio-hero-content">
-              <h1>Vos demandes foncières,<br/><span>au même endroit.</span></h1>
-              <p>Préparez les demandes de vos clients et retrouvez chaque dossier grâce à son code de suivi.</p>
-              <div className="studio-hero-actions">
-                <button type="button" className="studio-button studio-button-lime" onClick={()=>navigate('guided')}>Nouvelle demande <ArrowRight size={17}/></button>
-                <button type="button" className="studio-button studio-button-outline" onClick={()=>navigate('demands')}>Voir les dossiers</button>
-              </div>
+              <h1>Vos dossiers fonciers.<br/><span>En toute clarté.</span></h1>
+              <p>Préparez une demande, enregistrez le CPP et retrouvez vos dossiers à tout moment.</p>
+            </div>
+            <div className="studio-hero-actions">
+              <button type="button" className="studio-action studio-action-dark" onClick={()=>navigate('guided')}>
+                <span>Nouvelle demande</span><span className="studio-action-arrow"><ArrowUpRight size={18} aria-hidden="true"/></span>
+              </button>
+              <button type="button" className="studio-action studio-action-light" onClick={()=>navigate('demands')}>
+                <span>Voir les dossiers</span><span className="studio-action-arrow"><ArrowRight size={18} aria-hidden="true"/></span>
+              </button>
             </div>
           </section>
           <section className="studio-feature" aria-label="Accès rapides">
             <StudioVisual/>
             <div className="studio-feature-links">
-              <button type="button" onClick={()=>navigate('guided')}><ShieldCheck size={23}/><span>Assistant ANCFCC</span><ArrowRight size={18}/></button>
-              <button type="button" onClick={()=>navigate('clients')}><Users size={23}/><span>Clients <small>{clients.length} {clients.length===1?'fiche':'fiches'}</small></span><ArrowRight size={18}/></button>
-              <button type="button" onClick={()=>navigate('finance')}><WalletCards size={23}/><span>Finances</span><ArrowRight size={18}/></button>
+              <button type="button" onClick={()=>navigate('guided')}><ShieldCheck size={22}/><span>Assistant ANCFCC</span><ArrowUpRight size={19}/></button>
+              <button type="button" onClick={()=>navigate('clients')}><Users size={22}/><span>Clients <small>{clients.length} {clients.length===1?'fiche':'fiches'}</small></span><ArrowUpRight size={19}/></button>
+              <button type="button" onClick={()=>navigate('finance')}><WalletCards size={22}/><span>Finances</span><ArrowUpRight size={19}/></button>
             </div>
           </section>
           <ServiceRegister revision={0} mode="summary" defaultPeriod="day"/>
