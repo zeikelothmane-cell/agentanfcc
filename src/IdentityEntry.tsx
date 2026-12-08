@@ -1,6 +1,5 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { fieldsFromScanSide, mergeScan } from './identity'
-import { recognizeCard } from './cinOcr'
+import { mergeScan } from './identity'
 import type {IdentityFields} from './identity'
 import CardCapture from './CardCapture'
 import { suggestArabic } from './arabicName'
@@ -11,41 +10,28 @@ export function arabicValues(value:Identity) {
   return { lastAr:value.lastAr ?? suggestArabic(value.last), firstAr:value.firstAr ?? suggestArabic(value.first) }
 }
 type Props = {value:Identity; update:Dispatch<SetStateAction<Identity>>; busy:boolean; onScan:(active:boolean)=>void}
-export default function IdentityEntry({value,update,busy,onScan}:Props){
+export default function IdentityEntry({value,update,busy}:Props){
   const [showScanner,setShowScanner]=useState(false)
   const [notice,setNotice]=useState('')
-  const scanning=useRef(false)
   const edited=useRef(new Set<string>())
   const [readFields,setReadFields]=useState<string[]>([])
+  const [hasScanned,setHasScanned]=useState(false)
   const arabic=arabicValues(value)
   const edit=(key:keyof Identity,text:string)=>{edited.current.add(key);update(old=>({...old,[key]:text}))}
-  async function scan(front:HTMLCanvasElement,back:HTMLCanvasElement){
-    if(scanning.current)return
-    setShowScanner(false);scanning.current=true;onScan(true)
-    const fields:Partial<IdentityFields>={}
-    let failures=0
-    for(const [side,canvas] of [['front',front],['back',back]] as const){
-      const label=side==='front'?'Recto':'Verso'
-      setNotice(label+' : lecture en cours…')
-      try{
-        const result=await recognizeCard(canvas,side,'auto',message=>setNotice(label+' : '+message))
-        Object.assign(fields,fieldsFromScanSide(side,result.fields))
-      }catch{failures++}
-    }
+  function applyReading(fields:Partial<IdentityFields>){
+    setShowScanner(false)
     const keys=Object.keys(fields).filter(k=>!edited.current.has(k))
-    // OCR never substitutes guessed Arabic, even when both photos were unreadable.
-    update(old=>mergeScan(old,fields,edited.current))
+    update(old=>mergeScan(old,fields,edited.current,new Set(readFields)))
+    setHasScanned(true)
     setReadFields(keys)
-    setNotice(keys.length?keys.length+' champ(s) rempli(s). Vérifiez les valeurs et complétez les champs manquants.'
-      :failures?'Lecture impossible. Réessayez avec des photos nettes ou complétez le formulaire au clavier.'
+    setNotice(keys.length?keys.length+' champ(s) rempli(s). Vérifiez les valeurs et complétez les champs non lus.'
       :'Aucune nouvelle valeur à remplir. Vous pouvez refaire le scan ou compléter le formulaire au clavier.')
-    scanning.current=false;onScan(false)
   }
   return <fieldset disabled={busy} className="space-y-3"><legend className="font-semibold">Identité du client</legend>
     <div className="flex flex-wrap gap-2">
       <button type="button" aria-haspopup="dialog" onClick={()=>setShowScanner(true)} className="rounded-lg bg-forest px-4 py-2 text-white">Scanner la CIN</button>
     </div>
-    {showScanner&&<CardCapture onClose={()=>setShowScanner(false)} onRead={(front,back)=>void scan(front,back)}/>}
+    {showScanner&&<CardCapture onClose={()=>setShowScanner(false)} onRead={applyReading}/>}
     <p role="status" className="text-sm">{notice}</p>
     <div className="grid gap-3 sm:grid-cols-2">
       {(['last','first'] as const).map(key=>{
@@ -54,7 +40,7 @@ export default function IdentityEntry({value,update,busy,onScan}:Props){
         return <div key={key} className="space-y-2"><label className="block">{label} en français {readFields.includes(key)&&<small className="text-amber-700">· Lu sur la carte, à vérifier</small>}<input className="input" value={value[key]} onChange={e=>edit(key,e.target.value)}/></label>
           <label className="block">{label} en arabe {readFields.includes(ar)&&<small className="text-amber-700">· Lu sur la carte, à vérifier</small>}<input dir="rtl" lang="ar" className="input" value={arabic[ar]} onChange={e=>edit(ar,e.target.value)}/></label>
           {value[ar]===null && arabic[ar]&&<small>Suggestion à vérifier sur la CIN</small>}
-          {value[ar]!==null && value[key]&&<button className="block text-xs underline" type="button" onClick={()=>update(old=>({...old,[ar]:null}))}>Reproposer en arabe</button>}
+          {!hasScanned && value[ar]!==null && value[key]&&<button className="block text-xs underline" type="button" onClick={()=>update(old=>({...old,[ar]:null}))}>Reproposer en arabe</button>}
         </div>
       })}
       <label>Numéro de CIN {readFields.includes('cin')&&<small className="text-amber-700">· À vérifier</small>}<input className="input" value={value.cin} onChange={e=>edit('cin',e.target.value)}/></label>

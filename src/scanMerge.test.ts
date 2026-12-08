@@ -17,3 +17,8 @@ it('le recto fournit les cinq champs d’identité, le verso uniquement l’adre
 it('n’invente pas de nom arabe si les deux photos sont illisibles',()=>{
  expect(mergeScan(old,{},new Set())).toMatchObject({lastAr:'',firstAr:''})
 })
+
+it('efface uniquement les anciennes valeurs OCR non relues et conserve les corrections',()=>{
+ expect(mergeScan({...old,address:'ancien OCR',last:'CORRECTION',first:'SAISIE'}, {},new Set(['last']),new Set(['last','address'])))
+  .toMatchObject({last:'CORRECTION',first:'SAISIE',address:''})
+})

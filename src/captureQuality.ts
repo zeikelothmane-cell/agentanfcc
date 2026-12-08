@@ -17,13 +17,13 @@ export function inspectFrame(luma:Uint8Array,width:number,height:number,box:Fram
       const end=vertical?x+w*side:y+h*side
       const fixed=vertical?y+h*along:x+w*along
       let contrast=0
-      for(let d=-4;d<=4;d++){
+      for(let d=-6;d<=6;d++){
         const p=end+d
         contrast=Math.max(contrast,Math.abs(vertical?at(p-2,fixed)-at(p+2,fixed):at(fixed,p-2)-at(fixed,p+2)))
       }
       if(contrast>=22)hits++
     }
-    return hits>=9
+    return hits>=8
   }
   let total=0,light=0,motion=0
   for(let j=Math.ceil(y+3);j<y+h-3;j+=2)for(let i=Math.ceil(x+3);i<x+w-3;i+=2){
