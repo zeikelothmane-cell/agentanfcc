@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { cleanPrintedAddress, readIdentity } from './identity'
+import { cleanPrintedAddress, cleanPrintedName, readIdentity } from './identity'
 
 it('lit les libellés bilingues sur une ou deux lignes', () => {
   expect(readIdentity('Nom : EXEMPLE\nPrénom\nTEST\nالإسم العائلي: مثال\nالاسم الشخصي\nتجربة\nAdresse: Fès\nAB 123456')).toEqual({
@@ -33,4 +33,8 @@ it('exclut les suites numériques et ne prend pas le numéro de support pour la 
  expect(cleanPrintedAddress('12 RUE TEST FES 30001')).toBe('12 RUE TEST FES 30001')
  const mrz=['IDMARAB123456<4'.padEnd(30,'<'),'8001014M3001019MAR'.padEnd(30,'<'),'EXEMPLE<<AMINE'.padEnd(30,'<')].join('\n')
  expect(readIdentity(mrz,'back').cin).toBe('')
+})
+
+it('rejects partial Arabic card headings as names',()=>{
+ expect(cleanPrintedName('ب الوطنية للتعرب','ara')).toBe('')
 })

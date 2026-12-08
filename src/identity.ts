@@ -56,7 +56,7 @@ export function looksLikeCnieFront(text:string){
 }
 export function cleanPrintedName(text:string,lang:'fra'|'ara'){
   const clean=text.normalize('NFKC').replace(/[\u200e\u200f\u0640]/g,'').replace(/\s+/g,' ').trim()
-  if(/royaume|maroc|nationale|identit|naissance|valable|المملكة|المغربية|بطاقة|تعريف|الاسم|النسب|تاريخ|ازداد|صالحة/i.test(clean))return ''
+  if(/royaume|maroc|nationale|identit|naissance|valable|المملك|المغرب|بطاق|وطنية|الوطن|للتعر|التعر|تعريف|رقم|الجنس|الاسم|النسب|تاريخ|ازداد|صالحة/i.test(clean))return ''
   const valid=lang==='fra'?/^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ ’'-]{1,74}$/:/^[\u0621-\u064a][\u0621-\u065f ’'-]{1,74}$/
   return valid.test(clean)?clean:''
 }

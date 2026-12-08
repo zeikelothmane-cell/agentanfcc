@@ -3,10 +3,11 @@ import {ChevronLeft,CircleHelp,IdCard,X,Zap,ZapOff} from 'lucide-react'
 import {cardFrame,inspectFrame,type Frame} from './captureQuality'
 import {printedZones,recognizeCard,type ScanStage} from './cinOcr'
 import {fieldsFromScanSide,type IdentityFields} from './identity'
+import ScanReview from './ScanReview'
 
 type Side='front'|'back'
 type Values=Partial<IdentityFields>
-type Shot={canvas:HTMLCanvasElement;framed:boolean}
+type Shot={canvas:HTMLCanvasElement;framed:boolean;original?:HTMLCanvasElement}
 type Props={onClose:()=>void;onRead:(fields:Values)=>void}
 type ImageSource={source:CanvasImageSource;width:number;height:number}
 const ratio=1.586
@@ -21,6 +22,7 @@ export default function CardCapture({onClose,onRead}:Props){
  const [photo,setPhoto]=useState<HTMLCanvasElement|null>(null)
  const [preview,setPreview]=useState('')
  const [reading,setReading]=useState(false)
+ const [reviewed,setReviewed]=useState<{front:HTMLCanvasElement;back:HTMLCanvasElement;fields:Values}|null>(null)
  const [progress,setProgress]=useState('')
  const [stage,setStage]=useState<ScanStage>('front-fr')
  const [framedPhoto,setFramedPhoto]=useState(false)
@@ -78,9 +80,9 @@ export default function CardCapture({onClose,onRead}:Props){
   }
  },[camera,stop])
 
- const review=useCallback((canvas:HTMLCanvasElement,framed=false)=>{
+ const review=useCallback((canvas:HTMLCanvasElement,framed=false,original?:HTMLCanvasElement)=>{
   if(side==='front'){
-   front.current={canvas,framed}
+   front.current={canvas,framed,original}
    setSide('back');setError('');setTips(false)
    if(!stream.current)void start()
    return
@@ -111,11 +113,11 @@ export default function CardCapture({onClose,onRead}:Props){
    if(!run.signal.aborted&&alive.current){
     const fields={...first,...last}
     ocr.current=null
-    if(Object.keys(fields).length)onRead(fields)
-    else {setReading(false);setError('Aucun champ lisible. Reprenez les photos ou complétez le formulaire manuellement.')}
+    setReading(false)
+    setReviewed({front:recto.original??recto.canvas,back:original??canvas,fields})
    }
   })()
- },[side,start,stop,onRead])
+ },[side,start,stop])
 
  const capture=useCallback(()=>{
   const v=video.current
@@ -137,7 +139,7 @@ export default function CardCapture({onClose,onRead}:Props){
   const card=document.createElement('canvas')
   card.width=Math.round(canvas.width*b.w);card.height=Math.round(canvas.height*b.h)
   card.getContext('2d')!.drawImage(canvas,canvas.width*b.x,canvas.height*b.y,canvas.width*b.w,canvas.height*b.h,0,0,card.width,card.height)
-  review(card,true)
+  review(card,true,canvas)
  },[review])
 
  async function useFile(file:File){
@@ -157,7 +159,7 @@ export default function CardCapture({onClose,onRead}:Props){
  }
  function retake(){
   ocr.current?.abort();ocr.current=null;front.current=null
-  setSide('front');setReading(false);setPhoto(null);setPreview('');void start()
+  setSide('front');setReviewed(null);setReading(false);setPhoto(null);setPreview('');void start()
  }
  function back(){
   if(tips){setTips(false);return}
@@ -183,9 +185,10 @@ export default function CardCapture({onClose,onRead}:Props){
   <section className="mx-auto flex min-h-full max-w-[510px] flex-col px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:px-9">
    <header className="flex items-center justify-between gap-2">
     <button type="button" aria-label="Retour" onClick={back} className={iconButton}><ChevronLeft size={28}/></button>
-    <span className="text-sm text-white/75">{label} · {isFront?'1':'2'}/2</span>
+    <span className="text-sm text-white/75">{reviewed?'Relecture':label+' · '+(isFront?'1':'2')+'/2'}</span>
     <button type="button" aria-label="Fermer le scanner" onClick={onClose} className={iconButton}><X size={24}/></button>
    </header>
+   {reviewed?<ScanReview front={reviewed.front} back={reviewed.back} values={reviewed.fields} onAccept={onRead} onRetake={retake}/>:<>
    <div className="my-auto w-full py-6 sm:py-8">
     <p className={'mb-4 rounded-md px-4 py-3 text-center text-base leading-relaxed sm:text-lg '+(photo?'bg-white/5':'bg-[#242424]')}>
      {photo?reading?'Lecture automatique en cours…':'Réessayez avec une photo nette.':side==='front'?'Placez le recto de votre CIN dans le cadre.':'Recto pris. Retournez la CIN et photographiez le verso.'}
@@ -220,7 +223,7 @@ export default function CardCapture({onClose,onRead}:Props){
      <button type="button" aria-label={'Photographier le '+face} disabled={!ready} onClick={capture} className="grid size-[70px] place-items-center rounded-full border-[3px] border-white disabled:opacity-35"><span aria-hidden className="size-[57px] rounded-full bg-white"/></button>
      {canTorch&&<button type="button" aria-label={torch?'Éteindre le flash':'Allumer le flash'} aria-pressed={torch} onClick={()=>void toggleTorch()} className={'absolute right-0 '+iconButton}>{torch?<ZapOff size={25}/>:<Zap size={25} fill="currentColor"/>}</button>}
     </div>}
-   </footer>
+   </footer></>}
   </section>
  </dialog>
 }
