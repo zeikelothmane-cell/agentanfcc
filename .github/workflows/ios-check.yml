@@ -1,0 +1,19 @@
+name: iOS unsigned build
+on:
+  pull_request:
+    paths: [ios/**, .github/workflows/ios-check.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate Xcode project and build for Simulator
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen
+          xcodebuild -project ANCFCC.xcodeproj -scheme ANCFCC -sdk iphonesimulator -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build

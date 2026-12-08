@@ -36,15 +36,17 @@ try {
   ctx.fillText('AMINE',600,336);ctx.fillText('EXEMPLE',600,438)
   ctx.fillText('Né le 01.01.1980',600,515);ctx.fillText('AB123456',125,877)
   ctx.direction='rtl';ctx.textAlign='right';ctx.fillText('أمين',1581,302);ctx.fillText('مثال',1581,411);ctx.direction='ltr';ctx.textAlign='left'
+  const frontJpeg=c.toDataURL('image/jpeg').split(',')[1]
   const guidedFrontPhoto=c.toDataURL('image/png')
   const guided=await recognizeCard(c,'front','auto',()=>{},{framed:true})
   ctx.fillStyle='#f1f6f7';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='black'
   ctx.fillText('Autre rubrique 87654321',80,328)
   ctx.direction='rtl';ctx.textAlign='right';ctx.fillText('العنوان: حي النور فاس',1485,592);ctx.direction='ltr';ctx.textAlign='left'
   ctx.fillText('IDMAR<<<<<<<<<<<<',80,720)
+  const backJpeg=c.toDataURL('image/jpeg').split(',')[1]
   const guidedBackPhoto=c.toDataURL('image/png')
   const guidedBack=await recognizeCard(c,'back','auto',()=>{},{framed:true})
-  return {front:front.fields,back:back.fields,frontPhoto,backPhoto,guided:guided.fields,guidedBack:guidedBack.fields,guidedFrontPhoto,guidedBackPhoto}
+  return {front:front.fields,back:back.fields,frontJpeg,backJpeg,frontPhoto,backPhoto,guided:guided.fields,guidedBack:guidedBack.fields,guidedFrontPhoto,guidedBackPhoto}
  })
  console.log(JSON.stringify({front:result.front,back:result.back}))
  assert.equal(result.front.last,'EXEMPLE')
@@ -137,5 +139,22 @@ try {
  await scanner.waitFor({state:'hidden',timeout:10000})
  await page.waitForFunction(()=>document.querySelector('[role=status]')?.textContent.includes('champ(s) rempli(s)'),{},{timeout:90000})
  assert.equal(await name.inputValue(),'CORRECTION')
+ // Emulates the Swift bridge, not Apple OCR. Missing Arabic is supplied by the local reader.
+ await page.evaluate(({frontJpeg,backJpeg})=>{
+  Object.defineProperty(window,'webkit',{configurable:true,value:{messageHandlers:{iglCnie:{postMessage:ticket=>{
+   const fields={first:'AMINE',last:'EXEMPLE',cin:'AB123456'}
+   window.dispatchEvent(new CustomEvent('igl:cnie:result',{detail:{ticket,fields,arabic:false,front:frontJpeg,back:backJpeg}}))
+  }}}}})
+ }, result)
+ await page.getByRole('button',{name:'Scanner la CIN',exact:true}).click()
+ await scanner.getByRole('button',{name:'Ouvrir le scanner iPhone'}).click()
+ await apply.waitFor({timeout:45000})
+ assert.equal(await scanner.getByRole('textbox',{name:'Nom en français',exact:true}).inputValue(),'EXEMPLE')
+ assert.equal(await scanner.getByRole('textbox',{name:'Prénom en arabe',exact:true}).inputValue(),'أمين')
+ assert.match(await scanner.getByRole('textbox',{name:'Adresse du verso',exact:true}).inputValue(),/حي النور فاس/)
+ await apply.click()
+ await scanner.waitFor({state:'hidden',timeout:10000})
+ assert.equal(await name.inputValue(),'CORRECTION')
+ console.log('PASS: transfert iPhone simulé, lecture locale des champs manquants, confirmation et respect des corrections')
  console.log('PASS: deux déclenchements sans écran intermédiaire, sélection et relecture d’une ligne sur la photo, six champs aux bons emplacements, galerie et correction manuelle préservée')
 } finally {await browser?.close();server.kill();unlinkSync(fixture)}

@@ -1,0 +1,21 @@
+name: ANCFCC
+options:
+  deploymentTarget:
+    iOS: '16.0'
+targets:
+  ANCFCC:
+    type: application
+    platform: iOS
+    sources: [ANCFCC]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ma.iglfes.ancfcc
+        PRODUCT_NAME: ANCFCC
+        SWIFT_VERSION: '5.0'
+        TARGETED_DEVICE_FAMILY: '1'
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: ANCFCC Agent
+        INFOPLIST_KEY_NSCameraUsageDescription: Photographier les deux faces de la CIN sur votre iPhone.
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        CURRENT_PROJECT_VERSION: '1'
+        MARKETING_VERSION: '1.0'

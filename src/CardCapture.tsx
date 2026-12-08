@@ -4,6 +4,7 @@ import {cardFrame,inspectFrame,type Frame} from './captureQuality'
 import {printedZones,recognizeCard,type ScanStage} from './cinOcr'
 import {fieldsFromScanSide,type IdentityFields} from './identity'
 import ScanReview from './ScanReview'
+import {nativeCamera,nativePhoto,preferNativeFields,requestNativeScan} from './nativeCnie'
 
 type Side='front'|'back'
 type Values=Partial<IdentityFields>
@@ -18,6 +19,7 @@ function drawFrame({source,width,height}:ImageSource,context:CanvasRenderingCont
 }
 
 export default function CardCapture({onClose,onRead}:Props){
+ const [iphone,setIphone]=useState(()=>!!nativeCamera())
  const [side,setSide]=useState<Side>('front')
  const [photo,setPhoto]=useState<HTMLCanvasElement|null>(null)
  const [preview,setPreview]=useState('')
@@ -68,7 +70,7 @@ export default function CardCapture({onClose,onRead}:Props){
   const element=dialog.current
   if(element&&!element.open)element.showModal()
   // Wait until the component is mounted, so a closed dialog never requests a camera.
-  const timer=window.setTimeout(()=>void start(),0)
+  const timer=window.setTimeout(()=>{if(!nativeCamera())void start()},0)
   return()=>{window.clearTimeout(timer);alive.current=false;ocr.current?.abort();stop();if(element?.open)element.close()}
  },[start,stop])
 
@@ -142,6 +144,40 @@ export default function CardCapture({onClose,onRead}:Props){
   review(card,true,canvas)
  },[review])
 
+ async function useNative(){
+  if(ocr.current)return
+  const run=new AbortController()
+  ocr.current=run
+  stop();setReading(true);setError('');setProgress('Ouverture de la caméra iPhone…')
+  try{
+   const result=await requestNativeScan(run.signal)
+   if(!result||run.signal.aborted||!alive.current)return
+   const [recto,verso]=await Promise.all([nativePhoto(result.front),nativePhoto(result.back)])
+   if(run.signal.aborted||!alive.current)return
+   setProgress(result.arabic?'Vérification des champs manquants…':'Lecture locale de secours pour les champs manquants…')
+   const missing=(Object.keys(result.fields).length<6)
+   let fallback:Values={}
+   if(missing){
+    for(const [face,canvas,keys] of [
+     ['front',recto,['first','last','firstAr','lastAr','cin']],
+     ['back',verso,['address']],
+    ] as const){
+     if(run.signal.aborted||keys.every(key=>result.fields[key]))continue
+     try{
+      const read=await recognizeCard(canvas,face,'auto',(message)=>setProgress(message),{framed:true,signal:run.signal})
+      fallback={...fallback,...fieldsFromScanSide(face,read.fields)}
+     }catch{/* Keep the Apple results; missing fields remain editable. */}
+    }
+   }
+   if(!run.signal.aborted&&alive.current)setReviewed({front:recto,back:verso,fields:preferNativeFields(result.fields,fallback)})
+  }catch(error){
+   if(!run.signal.aborted&&alive.current)setError(error instanceof Error?error.message:'Scanner iPhone indisponible.')
+  }finally{
+   if(ocr.current===run)ocr.current=null
+   if(!run.signal.aborted&&alive.current)setReading(false)
+  }
+ }
+
  async function useFile(file:File){
   stop();setLoading(true);setError('')
   const current=generation.current
@@ -159,7 +195,7 @@ export default function CardCapture({onClose,onRead}:Props){
  }
  function retake(){
   ocr.current?.abort();ocr.current=null;front.current=null
-  setSide('front');setReviewed(null);setReading(false);setPhoto(null);setPreview('');void start()
+  setSide('front');setReviewed(null);setReading(false);setPhoto(null);setPreview('');setError('');if(!iphone)void start()
  }
  function back(){
   if(tips){setTips(false);return}
@@ -188,7 +224,14 @@ export default function CardCapture({onClose,onRead}:Props){
     <span className="text-sm text-white/75">{reviewed?'Relecture':label+' · '+(isFront?'1':'2')+'/2'}</span>
     <button type="button" aria-label="Fermer le scanner" onClick={onClose} className={iconButton}><X size={24}/></button>
    </header>
-   {reviewed?<ScanReview front={reviewed.front} back={reviewed.back} values={reviewed.fields} onAccept={onRead} onRetake={retake}/>:<>
+   {iphone&&!reviewed?<div className="m-auto w-full space-y-4 py-8">
+     <h2 className="text-lg font-semibold">Scanner la CIN avec l’iPhone</h2>
+     <p className="text-sm text-white/75">Scannez les deux faces avec la caméra Apple. Vérifiez les champs avant de remplir le formulaire.</p>
+     <button type="button" disabled={reading} onClick={()=>void useNative()} className="min-h-12 w-full rounded-full bg-white px-4 py-3 font-semibold text-black disabled:opacity-50">Ouvrir le scanner iPhone</button>
+     {reading&&<p role="status">{progress}</p>}
+     {error&&<p role="alert" className="text-amber-200">{error}</p>}
+     <button type="button" disabled={reading} onClick={()=>{setIphone(false);void start()}} className="underline disabled:opacity-50">Utiliser le scanner web</button>
+   </div>:reviewed?<ScanReview front={reviewed.front} back={reviewed.back} values={reviewed.fields} onAccept={onRead} onRetake={retake}/>:<>
    <div className="my-auto w-full py-6 sm:py-8">
     <p className={'mb-4 rounded-md px-4 py-3 text-center text-base leading-relaxed sm:text-lg '+(photo?'bg-white/5':'bg-[#242424]')}>
      {photo?reading?'Lecture automatique en cours…':'Réessayez avec une photo nette.':side==='front'?'Placez le recto de votre CIN dans le cadre.':'Recto pris. Retournez la CIN et photographiez le verso.'}
