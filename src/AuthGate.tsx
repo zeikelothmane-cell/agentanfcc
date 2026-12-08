@@ -7,7 +7,7 @@ import type { Session } from '@supabase/supabase-js'
 
 export type AccountRole = 'admin' | 'operator'
 
-export default function AuthGate({children}: {children: (onSignOut: () => void, role: AccountRole) => ReactNode}) {
+export default function AuthGate({children}: {children: (onSignOut: () => void, role: AccountRole, accountId:string) => ReactNode}) {
   const [session, setSession] = useState<Session | null>(null)
   const [ready, setReady] = useState(false)
   const [email, setEmail] = useState('')
@@ -99,7 +99,7 @@ export default function AuthGate({children}: {children: (onSignOut: () => void, 
       <p role="alert">Ce compte n’a pas accès à ANCFCC Agent Pro.</p>
       <button className="softly-button softly-dark" onClick={signOut}>Déconnexion</button>
     </div>
-    return children(signOut, profile.role)
+    return children(signOut, profile.role, session.user.id)
   }
 
   async function signIn(event: React.FormEvent) {
