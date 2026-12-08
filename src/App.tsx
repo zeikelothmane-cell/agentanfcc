@@ -6,6 +6,7 @@ import ServiceRegister from './ServiceRegister'
 import CommercialRegister from './CommercialRegister'
 import {justiceRC} from './commercialRegister'
 import {useRcPortalReturn} from './RcPortalReturn'
+import RcOperations from './RcOperations'
 import { StudioBrand } from './StudioVisual'
 import { api } from './api'
 import GuidedDialog from './GuidedDialog'
@@ -31,6 +32,7 @@ export default function App({ onSignOut, role, accountId }: { onSignOut: () => v
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [showInternalRC,setShowInternalRC]=useState(false)
+  const [showRcOperations,setShowRcOperations]=useState(false)
   const [clientModal, setClientModal] = useState<{ client: Client | null } | null>(null)
   const [clients, setClients] = useState<Client[]>([])
   const [search, setSearch] = useState('')
@@ -117,6 +119,9 @@ export default function App({ onSignOut, role, accountId }: { onSignOut: () => v
         {section==='demands' && <>
           <PageHeader title="Demandes" action="Nouvelle demande" onAction={()=>navigate('guided')}/>
           <ServiceRegister revision={0} mode="manage" defaultPeriod="all"/>
+          <button type="button" className="guided-button guided-button-secondary mt-4" aria-expanded={showRcOperations}
+            onClick={()=>setShowRcOperations(value=>!value)}>{showRcOperations?'Masquer les opérations RC':'Opérations RC'}</button>
+          {showRcOperations&&<RcOperations revision={financeVersion}/>}
           <button type="button" className="guided-button guided-button-secondary mt-4" aria-expanded={showInternalRC}
             onClick={()=>setShowInternalRC(value=>!value)}>{showInternalRC?'Masquer les dossiers RC':'Dossiers RC déjà enregistrés'}</button>
           {showInternalRC&&<CommercialRegister clients={clients}/>}
