@@ -1,13 +1,16 @@
 import IdentityEntry, { emptyIdentity, arabicValues, type Identity } from './IdentityEntry'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from './session'
 import type { Client } from './types'
 
 import { normalizeTitle, officeIndices, officeSpecialIndices } from './conservations'
 import TitlePaste from './TitlePaste'
 import PortalLaunch from './PortalLaunch'
+import ServiceRegister from './ServiceRegister'
+import { duplicateTitle, titleKey } from './titleImport'
+import { amount, businessDate, normalizeCpp, normalizePhone, officialUrl, serviceOptions, services, type AncfccService } from './ancfccServices'
 type Title = { office: string; number: string; index: string; special: string }
-type Saved = {last_fr:string|null;first_fr:string|null;identity_number:string|null;id:string;client_id:string;last_ar:string;first_ar:string;address:string;email:string;titles:Title[];step:number;cpp:string;updated_at:string}
+type Saved = {service:AncfccService;phone:string|null;last_fr:string|null;first_fr:string|null;identity_number:string|null;id:string;client_id:string;last_ar:string;first_ar:string;address:string;email:string;titles:Title[];step:number;cpp:string;updated_at:string}
 const emptyTitle = (): Title => ({office:'',number:'',index:'',special:''})
 const steps = ['Préparer le formulaire','Vérifier les titres sur le portail','Valider le téléphone sur le portail','Payer sur la page bancaire','Conserver le reçu et le CPP','Attendre le SMS de disponibilité','Suivre et télécharger le certificat']
 export default function GuidedRequest({clients}:{clients:Client[]}) {
@@ -20,6 +23,29 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  const [titles,setTitles]=useState<Title[]>([emptyTitle()])
  const [step,setStep]=useState(0)
  const [cpp,setCpp]=useState('')
+ const [service,setService]=useState<AncfccService>('property')
+ const [phone,setPhone]=useState('')
+ const [fee,setFee]=useState('')
+ const [revision,setRevision]=useState(0)
+ const saving=useRef(false)
+ const feeInput=useRef<HTMLInputElement>(null)
+ const serviceInput=useRef<HTMLSelectElement>(null)
+ const [titleCheck,setTitleCheck]=useState<{query:string;keys:string[]}>({query:'',keys:[]})
+ const titleQuery=JSON.stringify(titles.filter(t=>t.office&&t.index&&t.number.trim()).map(titleKey))
+ const duplicateKeys=titleCheck.query===titleQuery?titleCheck.keys:[]
+ useEffect(()=>{
+  const client=supabase
+  const keys=JSON.parse(titleQuery) as string[]
+  if(!client||!keys.length)return
+  let active=true
+  const wait=window.setTimeout(async()=>{
+   const result=await client.from('ancfcc_daily_titles').select('title_key')
+    .eq('business_date',businessDate()).in('title_key',keys)
+   if(active&&!result.error)setTitleCheck({query:titleQuery,keys:result.data.map(row=>row.title_key)})
+  },250)
+  return()=>{active=false;window.clearTimeout(wait)}
+ },[titleQuery,revision])
+ const [registerMessage,setRegisterMessage]=useState('')
  const [saved,setSaved]=useState<Saved[]>([])
  const [id,setId]=useState('')
  const [busy,setBusy]=useState(false)
@@ -32,20 +58,69 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
   setSaved((data||[]) as Saved[])
  }
  useEffect(()=>{void load()},[])
- function openCase(d:Saved){fillIdentity(d.client_id,d);setId(d.id);setClientId(d.client_id);setEmail(d.email);setTitles(d.titles.length?d.titles.map(normalizeTitle):[emptyTitle()]);setStep(d.step);setCpp(d.cpp);setMessage('Dossier chargé')}
- function reset(){fillIdentity('');setId('');setClientId('');setEmail('');setTitles([emptyTitle()]);setStep(0);setCpp('');setMessage('Nouveau dossier')}
+ function openCase(d:Saved){fillIdentity(d.client_id,d);setId(d.id);setClientId(d.client_id);setEmail(d.email);setTitles(d.titles.length?d.titles.map(normalizeTitle):[emptyTitle()]);setStep(d.step);setCpp(d.cpp||'');setFee('');setService(d.service||'property');setRegisterMessage('');setMessage('Dossier chargé')}
+ function reset(){fillIdentity('');setId('');setClientId('');setEmail('');setTitles([emptyTitle()]);setStep(0);setCpp('');setFee('');setService('property');setRegisterMessage('');setMessage('Nouveau dossier')}
  async function save(){
   if(!supabase||!clientId||busy)return
   setBusy(true);setMessage('')
   try{
-   const payload={client_id:clientId,last_fr:identity.last,first_fr:identity.first,identity_number:identity.cin,last_ar:lastAr,first_ar:firstAr,address,email,titles,step,cpp,updated_at:new Date().toISOString()}
+   const payload={client_id:clientId,last_fr:identity.last,first_fr:identity.first,identity_number:identity.cin,last_ar:lastAr,first_ar:firstAr,address,email,titles,step,cpp,service,phone,updated_at:new Date().toISOString()}
    const result=id?await supabase.from('guided_cases').update(payload).eq('id',id).select().single():await supabase.from('guided_cases').insert(payload).select().single()
    if(result.error)throw result.error
    setId(result.data.id);await load();setMessage('Dossier enregistré')
   }catch{setMessage('Échec de la sauvegarde. Réessayez.')}finally{setBusy(false)}
  }
+ async function recordService(){
+  if(!supabase||busy||scanBusy||saving.current)return
+  const code=normalizeCpp(cpp)
+  const telephone=normalizePhone(phone)
+  const completeTitles=titles.filter(t=>t.office||t.index||t.number.trim()||t.special)
+  if(!completeTitles.length||completeTitles.some(t=>!t.office||!t.index||!/^\d+$/.test(t.number))){
+   setRegisterMessage('Renseignez la conservation, le numéro et l’indice de chaque titre foncier.')
+   return
+  }
+  if(duplicateTitle(completeTitles)>=0){
+   setRegisterMessage('Le même titre foncier figure plusieurs fois dans ce formulaire.')
+   return
+  }
+  const price=fee.trim().replace(',','.')
+  if(!identity.last.trim()||!identity.first.trim()||!/^\+?[0-9]{8,15}$/.test(telephone)||!code||code.length>100){
+   setRegisterMessage('Vérifiez le nom, le prénom, le téléphone et le code CPP.')
+   return
+  }
+  if(!/^\d{1,8}(\.\d{1,2})?$/.test(price)){
+   setRegisterMessage('Saisissez les frais de service en DH. Indiquez 0 si le service est offert.')
+   feeInput.current?.focus()
+   return
+  }
+  saving.current=true
+  setBusy(true)
+  setRegisterMessage('')
+  try{
+   const {error}=await supabase.from('ancfcc_service_register').insert({
+    service,last_name:identity.last.trim(),first_name:identity.first.trim(),
+    phone:telephone,cpp:code,service_fee:Number(price),title_keys:completeTitles.map(titleKey),
+   })
+   if(error?.code==='23505'){
+    setRegisterMessage('Un titre foncier de ce dossier a déjà été enregistré aujourd’hui.')
+    return
+   }
+   if(error)throw error
+   reset()
+   setRevision(value=>value+1)
+   setMessage('')
+   setRegisterMessage('Dossier enregistré. Le formulaire est prêt pour le client suivant.')
+   requestAnimationFrame(()=>serviceInput.current?.focus())
+  }catch{
+   setRegisterMessage('Enregistrement indisponible. Les informations saisies sont conservées.')
+  }finally{
+   saving.current=false
+   setBusy(false)
+  }
+ }
  function fillIdentity(value:string,snapshot?:Saved){
   const c=clients.find(c=>c.id===value)
+  setPhone(snapshot?.phone??c?.phone??'')
   setEntryKey(old=>old+1)
   setIdentity({last:snapshot?.last_fr??c?.lastName??'',first:snapshot?.first_fr??c?.firstName??'',cin:snapshot?.identity_number??c?.cin??'',
     lastAr:(snapshot?snapshot.last_ar:c?.lastAr)||null,firstAr:(snapshot?snapshot.first_ar:c?.firstAr)||null,address:(snapshot?snapshot.address:c?.address)||''})
@@ -54,12 +129,17 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  const change=(i:number,key:keyof Title,value:string)=>setTitles(old=>old.map((t,j)=>i===j?{...t,[key]:value}:t))
  return <section className="space-y-5">
  <h1 className="text-2xl font-bold text-forest">Assistant ANCFCC — parcours guidé</h1>
- <p className="rounded-xl bg-amber-50 p-4 text-sm">Saisissez les noms en français ou scannez la CIN, puis vérifiez les champs et renseignez les titres. Le favori remplit le formulaire dans votre navigateur. Vous pouvez aussi choisir un client pour enregistrer son dossier.</p>
+ <p className="rounded-xl bg-amber-50 p-4 text-sm">Saisissez les noms en français ou scannez la CIN, puis vérifiez les champs et renseignez les titres. Le favori remplit le formulaire dans votre navigateur.</p>
  <div className="space-y-3 rounded-2xl bg-white p-5">
+ <p role="status" aria-live="polite">{registerMessage}</p>
+ <label>Service demandé<select ref={serviceInput} className="input" disabled={busy||scanBusy} value={service} onChange={e=>setService(e.target.value as AncfccService)}>
+ {serviceOptions.map(option=><option key={option} value={option}>{services[option].label} · {amount(services[option].fee)} ANCFCC</option>)}
+ </select></label>
  <button disabled={busy||scanBusy} onClick={reset} className="rounded-lg border p-2">Nouveau dossier</button>
  <label>Dossiers enregistrés<select disabled={busy||scanBusy} className="input" value={id} onChange={e=>{const d=saved.find(x=>x.id===e.target.value);if(d)openCase(d);else reset()}}><option value="">Nouveau dossier</option>{saved.map(d=><option key={d.id} value={d.id}>{clients.find(c=>c.id===d.client_id)?.lastName||'Client'} · {d.titles.map(t=>t.number+'/'+t.index).join(', ')} · {new Date(d.updated_at).toLocaleDateString()}</option>)}</select></label>
- <label>Client<select className="input" value={clientId} disabled={scanBusy||busy} onChange={e=>{setId('');setClientId(e.target.value);fillIdentity(e.target.value);setEmail('');setTitles([emptyTitle()]);setCpp('');setStep(0)}}><option value="">Choisir un client</option>{clients.map(c=><option key={c.id} value={c.id}>{c.firstName} {c.lastName}</option>)}</select></label>
+ <label>Client<select className="input" value={clientId} disabled={scanBusy||busy} onChange={e=>{setId('');setClientId(e.target.value);fillIdentity(e.target.value);setEmail('');setTitles([emptyTitle()]);setCpp('');setFee('');setRegisterMessage('');setStep(0)}}><option value="">Choisir un client</option>{clients.map(c=><option key={c.id} value={c.id}>{c.firstName} {c.lastName}</option>)}</select></label>
  <IdentityEntry key={entryKey} value={identity} update={setIdentity} busy={busy||scanBusy} onScan={setScanBusy}/>
+ <label>Téléphone du client<input className="input" type="tel" autoComplete="tel" disabled={busy} value={phone} onChange={e=>setPhone(e.target.value)}/></label>
  <label>Email<input className="input" type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
  </div>
  <div className="space-y-4 rounded-2xl bg-white p-5"><h2 className="font-bold">Titres fonciers</h2>
@@ -83,14 +163,32 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  </div>})}
  <button className="rounded-lg border p-3" onClick={()=>setTitles(old=>[...old,{...emptyTitle(),office:old[0]?.office||''}])}>+ Ajouter un titre</button>
  <TitlePaste titles={titles} setTitles={setTitles}/>
- <PortalLaunch draft={{fields:{TextBoxNom:identity.last,TextBoxPrenom:identity.first,TextBoxIdentifiant:identity.cin,TextBoxNomAr:lastAr,TextBoxPrenomAr:firstAr,TextBoxAdresse:address,TextBoxEmail:email},titles}}/>
- <a href="https://www.ancfcc.gov.ma/certificatspage/" target="_blank" rel="noopener noreferrer" className="underline">Ouvrir le portail en saisie manuelle</a>
+ {duplicateKeys.length>0&&<p role="alert" className="font-medium text-red-700">
+  Déjà enregistré aujourd’hui : {titles.filter(t=>duplicateKeys.includes(titleKey(t))).map(t=>[t.office,t.number,t.index,t.special].filter(Boolean).join(' / ')).join(', ')}.
+ </p>}
+ {duplicateKeys.length===0&&service==='property'&&<PortalLaunch draft={{fields:{TextBoxNom:identity.last,TextBoxPrenom:identity.first,TextBoxIdentifiant:identity.cin,TextBoxNomAr:lastAr,TextBoxPrenomAr:firstAr,TextBoxAdresse:address,TextBoxEmail:email},titles}}/>}
+ {duplicateKeys.length===0&&<a href={officialUrl(service)} target="_blank" rel="noopener noreferrer" className="underline">Ouvrir le formulaire officiel — {services[service].label}</a>}
  </div>
- <div className="space-y-3 rounded-2xl bg-white p-5"><h2 className="font-bold">Checklist manuelle (non vérifiée par ANCFCC)</h2>
+ <div className="space-y-3 rounded-2xl bg-white p-5"><h2 className="font-bold">Suivi des étapes sur le portail</h2>
  {steps.map((s,i)=><label key={s} className="flex items-center gap-3"><input type="checkbox" checked={i<step} disabled={i>step} onChange={()=>setStep(i<step?i:i+1)}/>{s}</label>)}
- <label>Code de suivi CPP<input className="input" value={cpp} onChange={e=>setCpp(e.target.value)} autoComplete="off"/></label>
+ <form className="space-y-3" onSubmit={e=>{e.preventDefault();void recordService()}}>
+ <label>Code de suivi CPP<input className="input" value={cpp} disabled={busy} maxLength={100} onChange={e=>setCpp(e.target.value)} onPaste={e=>{
+  const code=normalizeCpp(e.clipboardData.getData('text'))
+  if(!code||code.length>100)return
+  e.preventDefault()
+  setCpp(code)
+  requestAnimationFrame(()=>feeInput.current?.focus())
+ }} autoComplete="off" required/></label>
+ {cpp.trim()&&<label>Combien avez-vous demandé au client en frais de service (DH) ?
+ <input ref={feeInput} className="input" type="text" inputMode="decimal" maxLength={11} disabled={busy} value={fee} onChange={e=>setFee(e.target.value)} required/>
+ </label>}
+ <button disabled={busy||scanBusy||!cpp.trim()||duplicateKeys.length>0} className="w-full rounded-xl bg-forest p-3 text-white disabled:opacity-50">{busy?'Enregistrement…':'Enregistrer et ouvrir un nouveau formulaire'}</button>
+ {registerMessage&&!registerMessage.startsWith('Dossier enregistré')&&<p role="alert">{registerMessage}</p>}
+ </form>
  <a href="https://www.ancfcc.gov.ma/" target="_blank" rel="noopener noreferrer" className="block text-forest underline">Portail officiel — rubrique Suivre</a>
- <button disabled={busy||scanBusy||!clientId} onClick={save} className="w-full rounded-xl bg-forest p-3 text-white disabled:opacity-50">{busy?'Enregistrement…':'Enregistrer le dossier'}</button>
+ <button disabled={busy||scanBusy||!clientId} onClick={save} className="w-full rounded-xl bg-forest p-3 text-white disabled:opacity-50">{busy?'Enregistrement…':'Enregistrer le brouillon'}</button>
  <p role="status">{message}</p>
- </div></section>
+ </div>
+ <ServiceRegister revision={revision}/>
+ </section>
 }
