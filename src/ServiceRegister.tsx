@@ -1,3 +1,4 @@
+import { ArrowUpRight, CalendarDays, FileCheck2, FolderOpen, Layers3, Map as MapIcon, Pencil, Phone, Ruler, Ticket, Trash2, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { amount, businessDate, normalizeCpp, normalizePhone, serviceOptions, services, type AncfccService } from './ancfccServices'
 import { supabase } from './session'
@@ -18,6 +19,58 @@ type Entry = {
 type Summary = { period: string; service: AncfccService; dossiers: number; fees: number }
 type Period = 'all' | 'day' | 'month' | 'year'
 const pageSize = 25
+const dossierIcons = { property: FileCheck2, plan: MapIcon, area: Ruler }
+const dossierDate = new Intl.DateTimeFormat('fr-MA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+function titleLabel(key: string) {
+  try {
+    const parts: unknown = JSON.parse(key)
+    if (Array.isArray(parts)) return parts.filter(Boolean).join(' / ')
+  } catch {
+    return key
+  }
+  return key
+}
+
+function DossierCard({ entry, deleting, onFollow, onEdit, onRemove }: {
+  entry: Entry; deleting: boolean; onFollow: () => void; onEdit: () => void; onRemove: () => void
+}) {
+  const name = [entry.first_name, entry.last_name].filter(Boolean).join(' ')
+  const initials = [entry.first_name, entry.last_name].map(value => Array.from(value.trim())[0]).join('').toUpperCase()
+  const Icon = dossierIcons[entry.service]
+  const date = dossierDate.format(new Date(entry.business_date + 'T00:00:00Z'))
+  return <li className="dossier-card">
+    <article aria-label={name}>
+      <header className="dossier-card-header">
+        <span className="dossier-avatar" aria-hidden="true">{initials}</span>
+        <div className="min-w-0">
+          <h3 className="dossier-name">{name}</h3>
+          <p className="dossier-service"><Icon size={16} aria-hidden="true"/> {services[entry.service].label}</p>
+        </div>
+      </header>
+      <div className="dossier-cpp">
+        <Ticket size={19} aria-hidden="true"/>
+        <div className="min-w-0"><span>Code de suivi CPP</span><strong>{entry.cpp}</strong></div>
+      </div>
+      <dl className="dossier-data">
+        <div><dt><Phone size={15} aria-hidden="true"/> Téléphone</dt><dd><a href={'tel:' + entry.phone}>{entry.phone}</a></dd></div>
+        <div><dt><CalendarDays size={15} aria-hidden="true"/> Date</dt><dd><time dateTime={entry.business_date}>{date}</time></dd></div>
+        <div><dt><Wallet size={15} aria-hidden="true"/> Frais de service</dt><dd>{amount(entry.service_fee)}</dd></div>
+        {entry.title_keys.length > 0 && <div className="dossier-titles">
+          <dt><Layers3 size={15} aria-hidden="true"/> Titres fonciers</dt>
+          <dd><ul>{entry.title_keys.map(key => <li key={key}>{titleLabel(key)}</li>)}</ul></dd>
+        </div>}
+      </dl>
+      <footer className="dossier-actions">
+        <button type="button" className="dossier-follow" onClick={onFollow}>Suivre CPP <ArrowUpRight size={17} aria-hidden="true"/></button>
+        <button type="button" className="dossier-edit" onClick={onEdit}><Pencil size={15} aria-hidden="true"/> Modifier</button>
+        <button type="button" className="dossier-remove" disabled={deleting} onClick={onRemove} aria-label={'Supprimer le dossier de ' + name} title="Supprimer">
+          <Trash2 size={16} aria-hidden="true"/>
+        </button>
+      </footer>
+    </article>
+  </li>
+}
 
 function dateRange(date: string, period: Period) {
   const [year, month, day] = date.split('-').map(Number)
@@ -100,7 +153,8 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
     current.cents += Math.round(Number(row.fees) * 100)
     byPeriod.set(row.period, current)
   }
-  return <section className="space-y-3 rounded-2xl bg-white p-5">
+  return <section className={mode === 'manage' ? 'dossier-register' : 'space-y-3 rounded-2xl bg-white p-5'}>
+    <div className={mode === 'manage' ? 'dossier-toolbar' : 'space-y-3'}>
     <h2 className="text-lg font-bold">{mode==='manage' ? 'Dossiers enregistrés' : 'Historique et frais de service'}</h2>
     {mode==='manage' && <TrackingFavourite/>}
     {notice && <p role="status">{notice}</p>}
@@ -113,24 +167,27 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
         if (e.target.value && e.target.validity.valid) { setDate(e.target.value); setPage(0) }
       }}/></label>}
     </div>
+    </div>
     {busy ? <p role="status">Chargement…</p> : error ? <p role="alert">L’historique est indisponible.</p> : <>
-      <p className="font-semibold">{total} dossier(s){mode!=='manage' && ` · ${amount(fees)} de frais de service facturés`}</p>
+      <p className={mode==='manage' ? 'dossier-count' : 'font-semibold'}>{total} {total===1 ? 'dossier' : 'dossiers'}{mode!=='manage' && ` · ${amount(fees)} de frais de service facturés`}</p>
       {mode!=='manage' && <ul className="text-sm">{serviceOptions.map(service => <li key={service}>{services[service].label} · {summary.filter(row => row.service === service).reduce((sum, row) => sum + Number(row.dossiers), 0)}</li>)}</ul>}
       {period !== 'day' && byPeriod.size > 0 && <table className="w-full text-left text-sm">
         <thead><tr><th>{period === 'year' ? 'Mois' : 'Jour'}</th><th>Dossiers</th><th>Frais de service</th></tr></thead>
         <tbody>{[...byPeriod].map(([key, value]) => <tr key={key} className="border-t"><td>{period === 'year' ? key.slice(0, 7) : key}</td><td>{value.count}</td><td>{amount(value.cents / 100)}</td></tr>)}</tbody>
       </table>}
-      {entries.length > 0 && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-        <thead><tr>{['Date', 'Client', 'Téléphone', 'Service', 'CPP', 'Frais de service', ...(mode==='manage' ? ['Actions'] : [])].map(label => <th key={label} className="p-2">{label}</th>)}</tr></thead>
+      {mode==='manage' && (entries.length > 0 ? <ul className="dossier-grid">
+        {entries.map(entry => <DossierCard key={entry.id} entry={entry} deleting={deleting}
+          onFollow={()=>follow(entry.cpp)} onEdit={()=>setEditing(entry)} onRemove={()=>void remove(entry)}/>)}
+      </ul> : <div className="dossier-empty">
+        <FolderOpen size={26} aria-hidden="true"/>
+        <h3>Aucun dossier sur cette période</h3>
+      </div>)}
+      {mode==='history' && entries.length > 0 && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+        <thead><tr>{['Date', 'Client', 'Téléphone', 'Service', 'CPP', 'Frais de service'].map(label => <th key={label} className="p-2">{label}</th>)}</tr></thead>
         <tbody>{entries.map(entry => <tr key={entry.id} className="border-t">
           <td className="p-2">{entry.business_date}</td><td className="p-2">{entry.first_name} {entry.last_name}</td>
           <td className="p-2">{entry.phone}</td><td className="p-2">{services[entry.service].label}</td>
           <td className="p-2">{entry.cpp}</td><td className="p-2">{amount(entry.service_fee)}</td>
-          {mode==='manage' && <td className="space-x-3 whitespace-nowrap p-2">
-            <button type="button" className="font-semibold text-forest underline" onClick={()=>follow(entry.cpp)}>Suivre CPP</button>
-            <button type="button" className="text-forest underline" onClick={()=>setEditing(entry)}>Modifier</button>
-            <button type="button" className="text-red-700 underline" disabled={deleting} onClick={()=>void remove(entry)}>Supprimer</button>
-          </td>}
         </tr>)}</tbody>
       </table></div>}
       {(page > 0 || total > pageSize) && <div className="flex gap-4">
