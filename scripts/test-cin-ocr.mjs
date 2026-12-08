@@ -33,14 +33,14 @@ try {
   // Synthetic CNIE layout: no name labels, given name above family name.
   ctx.fillStyle='#faf2e8';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='black';ctx.font='bold 44px Arial'
   ctx.fillText('ROYAUME DU MAROC',50,91);ctx.fillText('CARTE NATIONALE',50,145)
-  ctx.fillText('AMINE',600,285);ctx.fillText('EXEMPLE',600,411)
-  ctx.fillText('Né le 01.01.1980',600,478);ctx.fillText('AB123456',125,934)
-  ctx.direction='rtl';ctx.textAlign='right';ctx.fillText('أمين',1581,265);ctx.fillText('مثال',1581,382);ctx.direction='ltr';ctx.textAlign='left'
+  ctx.fillText('AMINE',600,336);ctx.fillText('EXEMPLE',600,438)
+  ctx.fillText('Né le 01.01.1980',600,515);ctx.fillText('AB123456',125,877)
+  ctx.direction='rtl';ctx.textAlign='right';ctx.fillText('أمين',1581,302);ctx.fillText('مثال',1581,411);ctx.direction='ltr';ctx.textAlign='left'
   const guidedFrontPhoto=c.toDataURL('image/png')
   const guided=await recognizeCard(c,'front','auto',()=>{},{framed:true})
   ctx.fillStyle='#f1f6f7';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='black'
   ctx.fillText('Autre rubrique 87654321',80,328)
-  ctx.direction='rtl';ctx.textAlign='right';ctx.fillText('العنوان: حي النور فاس',1485,526);ctx.direction='ltr';ctx.textAlign='left'
+  ctx.direction='rtl';ctx.textAlign='right';ctx.fillText('العنوان: حي النور فاس',1485,592);ctx.direction='ltr';ctx.textAlign='left'
   ctx.fillText('IDMAR<<<<<<<<<<<<',80,720)
   const guidedBackPhoto=c.toDataURL('image/png')
   const guidedBack=await recognizeCard(c,'back','auto',()=>{},{framed:true})
