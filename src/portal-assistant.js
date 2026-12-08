@@ -1,7 +1,9 @@
 // This self-contained script runs from the operator's favourite on the official page.
 (async () => {
   const origin = 'https://ancfcc-agent-pro.onrender.com'
-  if (location.origin !== 'https://www.ancfcc.gov.ma' || location.pathname.replace(/\/$/, '') !== '/certificatspage') {
+  const path = location.pathname.replace(/\/$/, '').toLowerCase()
+  const cadastral = path === '/plancadastralpage' || path === '/calculeandmappage'
+  if (location.origin !== 'https://www.ancfcc.gov.ma' || (!cadastral && path !== '/certificatspage')) {
     alert('Ouvrez le formulaire officiel depuis le dossier ANCFCC.')
     return
   }
@@ -86,6 +88,7 @@
         if (checked().has(key(title))) continue
         if (paused) { progress('En pause.'); return }
         progress('Ajout du titre ' + (i + 1) + '…')
+        if (cadastral && byId('DropDownCategorie')?.value !== '1') await choose(byId('DropDownCategorie'), 'Titre')
         input(byId('TextBoxReference'), title.number)
         await choose(byId('DLLIndice'), title.index)
         const special = byId('DLLIndiceSpecial')

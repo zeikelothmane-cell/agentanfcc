@@ -166,7 +166,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  {duplicateKeys.length>0&&<p role="alert" className="font-medium text-red-700">
   Déjà enregistré aujourd’hui : {titles.filter(t=>duplicateKeys.includes(titleKey(t))).map(t=>[t.office,t.number,t.index,t.special].filter(Boolean).join(' / ')).join(', ')}.
  </p>}
- {duplicateKeys.length===0&&service==='property'&&<PortalLaunch draft={{fields:{TextBoxNom:identity.last,TextBoxPrenom:identity.first,TextBoxIdentifiant:identity.cin,TextBoxNomAr:lastAr,TextBoxPrenomAr:firstAr,TextBoxAdresse:address,TextBoxEmail:email},titles}}/>}
+ {duplicateKeys.length===0&&<PortalLaunch service={service} draft={{fields:{TextBoxNom:identity.last,TextBoxPrenom:identity.first,TextBoxIdentifiant:identity.cin,TextBoxNomAr:lastAr,TextBoxPrenomAr:firstAr,TextBoxAdresse:address,TextBoxEmail:email},titles}}/>}
  {duplicateKeys.length===0&&<a href={officialUrl(service)} target="_blank" rel="noopener noreferrer" className="underline">Ouvrir le formulaire officiel — {services[service].label}</a>}
  </div>
  <div className="space-y-3 rounded-2xl bg-white p-5"><h2 className="font-bold">Suivi des étapes sur le portail</h2>

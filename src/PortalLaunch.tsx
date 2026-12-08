@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { normalizeTitle, officeIndices, officeSpecialIndices } from './conservations'
 import { duplicateTitle } from './titleImport'
+import { officialUrl, type AncfccService } from './ancfccServices'
 import assistant from './portal-assistant.js?raw'
 
 const portal = 'https://www.ancfcc.gov.ma'
@@ -10,7 +11,7 @@ const favourite = 'javascript:' + encodeURIComponent('void '+loader)
 type Title = { office: string; number: string; index: string; special: string }
 type Draft = { fields: Record<string,string>; titles: Title[] }
 
-export default function PortalLaunch({ draft }: { draft: Draft }) {
+export default function PortalLaunch({ draft, service }: { draft: Draft; service: AncfccService }) {
   const pending = useRef<{tab: Window; draft: Draft; expires: number} | null>(null)
   const [notice, setNotice] = useState('')
   const [showCode, setShowCode] = useState('')
@@ -27,7 +28,7 @@ export default function PortalLaunch({ draft }: { draft: Draft }) {
     }
     window.addEventListener('message', receive)
     return () => { pending.current = null; window.removeEventListener('message', receive) }
-  }, [JSON.stringify(draft)])
+  }, [JSON.stringify(draft), service])
   function start() {
     if (Object.entries(draft.fields).some(([key,value]) => key !== 'TextBoxEmail' && !value.trim()) ||
         !draft.titles.length || draft.titles.some(t => !t.office.trim() || !t.number || !t.index.trim())) {
@@ -58,7 +59,7 @@ export default function PortalLaunch({ draft }: { draft: Draft }) {
       setNotice('Préparez un dossier par conservation. Le portail verrouille la conservation après le premier titre ajouté.')
       return
     }
-    const tab = window.open(portal + '/certificatspage/', '_blank')
+    const tab = window.open(officialUrl(service), '_blank')
     if (!tab) { setNotice('Autorisez l’ouverture du formulaire dans un nouvel onglet.'); return }
     pending.current = { tab, draft: {...draft,titles}, expires: Date.now() + 600000 }
     setNotice('Dans le nouvel onglet, touchez le favori « Remplir ANCFCC ».')
