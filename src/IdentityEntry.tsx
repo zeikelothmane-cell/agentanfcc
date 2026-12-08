@@ -9,6 +9,7 @@ export const emptyIdentity: Identity = { last:'',first:'',lastAr:null,firstAr:nu
 export function arabicValues(value:Identity) {
   return { lastAr:value.lastAr ?? suggestArabic(value.last), firstAr:value.firstAr ?? suggestArabic(value.first) }
 }
+const fieldLabels={first:'prénom en français',last:'nom en français',firstAr:'prénom en arabe',lastAr:'nom en arabe',cin:'numéro de CIN',address:'adresse du verso'} satisfies Record<keyof IdentityFields,string>
 type Props = {value:Identity; update:Dispatch<SetStateAction<Identity>>; busy:boolean; onScan:(active:boolean)=>void}
 export default function IdentityEntry({value,update,busy}:Props){
   const [showScanner,setShowScanner]=useState(false)
@@ -24,8 +25,11 @@ export default function IdentityEntry({value,update,busy}:Props){
     update(old=>mergeScan(old,fields,edited.current,new Set(readFields)))
     setHasScanned(true)
     setReadFields(keys)
-    setNotice(keys.length?keys.length+' champ(s) rempli(s). Vérifiez les valeurs et complétez les champs non lus.'
-      :'Aucune nouvelle valeur à remplir. Vous pouvez refaire le scan ou compléter le formulaire au clavier.')
+    const missing=(Object.keys(fieldLabels) as (keyof IdentityFields)[])
+      .filter(k=>!fields[k]&&!edited.current.has(k)).map(k=>fieldLabels[k])
+    setNotice(keys.length
+      ? keys.length+' champ(s) rempli(s). Vérifiez les valeurs.'+(missing.length?' Non lu : '+missing.join(', ')+'.':'')
+      : 'Aucune nouvelle valeur à remplir. Vous pouvez refaire le scan ou compléter le formulaire au clavier.')
   }
   return <fieldset disabled={busy} className="space-y-3"><legend className="font-semibold">Identité du client</legend>
     <div className="flex flex-wrap gap-2">
