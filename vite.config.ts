@@ -6,7 +6,13 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      workbox: { globIgnores: ['**/ocr/**','**/node_modules/**/*','sw.js','workbox-*.js'] },
+      workbox: {
+        // Always fetch current HTML online. An older cached app shell can route
+        // installed iPhones to an obsolete scanner after deploy.
+        navigateFallback: null,
+        cleanupOutdatedCaches: true,
+        globIgnores: ['**/index.html','**/ocr/**','**/node_modules/**/*','sw.js','workbox-*.js'],
+      },
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {

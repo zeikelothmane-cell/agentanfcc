@@ -55,6 +55,18 @@ export function readIdentity(text: string, side: 'front'|'back' = 'front'):Ident
   }
 }
 
+const frontScanKeys = ['last','first','lastAr','firstAr','cin'] as const
+const backScanKeys = ['address'] as const
+
+export function fieldsFromScanSide(side:'front'|'back',raw:Partial<IdentityFields>):Partial<IdentityFields>{
+  const fields:Partial<IdentityFields>={}
+  for(const key of side==='front'?frontScanKeys:backScanKeys){
+    const field=raw[key]?.trim()
+    if(field)fields[key]=field
+  }
+  return fields
+}
+
 export function mergeScan<T extends {last:string;first:string;lastAr:string|null;firstAr:string|null;cin:string;address:string}>(old:T, fields:Partial<IdentityFields>, edited:Set<string>):T {
   const next={...old}
   for(const key of ['last','first','lastAr','firstAr','cin','address'] as const) {

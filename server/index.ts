@@ -65,8 +65,15 @@ app.post('/api/demands/:id/payment',(_req,res)=>{res.status(409).json({error:'Pa
 if (process.env.NODE_ENV === 'production') {
   const dirname = path.dirname(fileURLToPath(import.meta.url))
   const dist = path.resolve(dirname, '../dist')
-  app.use(express.static(dist))
-  app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')))
+  app.use(express.static(dist, {setHeaders(res,filePath){
+    if (['index.html','sw.js','registerSW.js'].includes(path.basename(filePath))) {
+      res.setHeader('Cache-Control','no-cache, must-revalidate')
+    }
+  }}))
+  app.get('*', (_req, res) => {
+    res.set('Cache-Control','no-cache, must-revalidate')
+    res.sendFile(path.join(dist, 'index.html'))
+  })
 }
 
 app.listen(port, '0.0.0.0', () => {
