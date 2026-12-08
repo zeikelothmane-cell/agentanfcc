@@ -15,7 +15,7 @@ type Title = { office: string; number: string; index: string; special: string }
 type Saved = {service:AncfccService;phone:string|null;last_fr:string|null;first_fr:string|null;identity_number:string|null;id:string;client_id:string|null;last_ar:string;first_ar:string;address:string;email:string;titles:Title[];step:number;cpp:string;updated_at:string}
 const emptyTitle = (): Title => ({office:'',number:'',index:'',special:''})
 const serviceIcons = { property: FileCheck2, plan: Map, area: Ruler }
-export default function GuidedRequest({clients}:{clients:Client[]}) {
+export default function GuidedRequest({clients,showSummary}:{clients:Client[];showSummary:boolean}) {
  const [clientId,setClientId]=useState('')
  const [identity,setIdentity]=useState<Identity>(emptyIdentity)
  const [entryKey,setEntryKey]=useState(0)
@@ -287,7 +287,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  <div className="guided-draft-actions"><button disabled={busy||scanBusy||(!clientId&&!id)} onClick={save} className="guided-button guided-button-secondary">{busy?'Enregistrement…':'Enregistrer le brouillon'}</button>
  {id&&<button type="button" disabled={busy||scanBusy} className="guided-delete" onClick={()=>void removeDraft()}><Trash2 size={15}/> Supprimer le brouillon</button>}</div>
  <p role="status">{message}</p>
- <ServiceRegister revision={revision}/>
+ {showSummary&&<ServiceRegister revision={revision}/>}
  </div>}
  </section>
 }

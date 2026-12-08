@@ -4,26 +4,52 @@ import { supabase } from './session'
 import SoftlyLanding from './SoftlyLanding'
 import type { Session } from '@supabase/supabase-js'
 
-export default function AuthGate({children}: {children: (onSignOut: () => void) => ReactNode}) {
+export type AccountRole = 'admin' | 'operator'
+
+export default function AuthGate({children}: {children: (onSignOut: () => void, role: AccountRole) => ReactNode}) {
   const [session, setSession] = useState<Session | null>(null)
   const [ready, setReady] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const userId = session?.user.id
+  const [profile, setProfile] = useState<{ userId: string; role: AccountRole | null } | null>(null)
 
   useEffect(() => {
     if (!supabase) { setReady(true); return }
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
       setSession(next)
+      if (!next) setProfile(null)
       setReady(true)
     })
     return () => subscription.unsubscribe()
   }, [])
 
+  useEffect(() => {
+    const client = supabase
+    if (!client || !userId) return
+    let active = true
+    void Promise.resolve(client.from('profiles').select('role').eq('id', userId).maybeSingle())
+      .then(({ data, error }) => {
+        if (!active) return
+        const role = !error && (data?.role === 'admin' || data?.role === 'operator') ? data.role as AccountRole : null
+        setProfile({ userId, role })
+      }).catch(() => { if (active) setProfile({ userId, role: null }) })
+    return () => { active = false }
+  }, [userId])
+
   if (!ready) return <p className="studio-loading" role="status">Chargement…</p>
   if (!supabase) return <p className="studio-loading">Configuration Supabase requise.</p>
-  if (session) return children(() => { void supabase?.auth.signOut() })
+  if (session) {
+    const signOut = () => { void supabase?.auth.signOut() }
+    if (!profile || profile.userId !== userId) return <p className="studio-loading" role="status">Vérification du compte…</p>
+    if (!profile.role) return <div className="studio-loading space-y-3">
+      <p role="alert">Ce compte n’a pas accès à ANCFCC Agent Pro.</p>
+      <button className="softly-button softly-dark" onClick={signOut}>Déconnexion</button>
+    </div>
+    return children(signOut, profile.role)
+  }
 
   async function signIn(event: React.FormEvent) {
     event.preventDefault()

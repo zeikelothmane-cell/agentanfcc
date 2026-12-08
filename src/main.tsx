@@ -8,6 +8,6 @@ import './softly.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <AuthGate>{onSignOut => <App onSignOut={onSignOut}/>}</AuthGate>
+    <AuthGate>{(onSignOut, role) => <App onSignOut={onSignOut} role={role}/> }</AuthGate>
   </React.StrictMode>
 )

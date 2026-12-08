@@ -5,6 +5,8 @@ import GuidedRequest from './GuidedRequest'
 import ServiceRegister from './ServiceRegister'
 import { StudioBrand } from './StudioVisual'
 import { api } from './api'
+import CreateOperator from './CreateOperator'
+import type { AccountRole } from './AuthGate'
 import type { Client } from './types'
 
 const navigation = [
@@ -15,8 +17,9 @@ const navigation = [
   { id: 'finance', label: 'Finances', icon: WalletCards },
 ] as const
 
-export default function App({ onSignOut }: { onSignOut: () => void }) {
+export default function App({ onSignOut, role }: { onSignOut: () => void; role: AccountRole }) {
   const [section, setSection] = useState<typeof navigation[number]['id']>('dashboard')
+  const isAdmin = role === 'admin'
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [clientModal, setClientModal] = useState<{ client: Client | null } | null>(null)
   const [clients, setClients] = useState<Client[]>([])
@@ -44,6 +47,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
   }
 
   function navigate(next: typeof section) {
+    if (next === 'finance' && !isAdmin) return
     setSection(next)
     setSidebarOpen(false)
     window.scrollTo({ top: 0, behavior: 'instant' })
@@ -56,7 +60,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
         <button type="button" className="studio-menu-toggle studio-button studio-button-outline" aria-expanded={sidebarOpen} aria-controls="studio-nav"
           onClick={()=>setSidebarOpen(value=>!value)}>{sidebarOpen?<X size={18}/>:<Menu size={18}/>} Menu</button>
         <nav id="studio-nav" className={`studio-nav ${sidebarOpen?'studio-nav-open':''}`} aria-label="Navigation principale">
-          {navigation.map(item => <button type="button" key={item.id} onClick={()=>navigate(item.id)}
+          {navigation.filter(item=>item.id!=='finance'||isAdmin).map(item => <button type="button" key={item.id} onClick={()=>navigate(item.id)}
             aria-current={section===item.id?'page':undefined}><item.icon size={16} aria-hidden="true"/>{item.label}</button>)}
         </nav>
         <button type="button" className="studio-signout" onClick={onSignOut}>Déconnexion</button>
@@ -85,10 +89,10 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
             <div className="studio-feature-links">
               <button type="button" onClick={()=>navigate('guided')}><ShieldCheck size={22}/><span>Assistant ANCFCC</span><ArrowUpRight size={19}/></button>
               <button type="button" onClick={()=>navigate('clients')}><Users size={22}/><span>Clients <small>{clients.length} {clients.length===1?'fiche':'fiches'}</small></span><ArrowUpRight size={19}/></button>
-              <button type="button" onClick={()=>navigate('finance')}><WalletCards size={22}/><span>Finances</span><ArrowUpRight size={19}/></button>
+              {isAdmin && <button type="button" onClick={()=>navigate('finance')}><WalletCards size={22}/><span>Finances</span><ArrowUpRight size={19}/></button>}
             </div>
           </section>
-          <ServiceRegister revision={0} mode="summary" defaultPeriod="day"/>
+          {isAdmin && <><ServiceRegister revision={0} mode="summary" defaultPeriod="day"/><CreateOperator/></>}
         </>}
         {section==='clients' && <div className="studio-client-area">
           <label className="studio-search"><Search size={19} aria-hidden="true"/><input aria-label="Rechercher un client" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un client…"/></label>
@@ -98,8 +102,8 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
           <PageHeader title="Demandes" action="Nouvelle demande" onAction={()=>navigate('guided')}/>
           <ServiceRegister revision={0} mode="manage" defaultPeriod="all"/>
         </>}
-        {section==='guided' && <GuidedRequest clients={clients}/>}
-        {section==='finance' && <>
+        {section==='guided' && <GuidedRequest clients={clients} showSummary={isAdmin}/>}
+        {section==='finance' && isAdmin && <>
           <PageHeader title="Finances"/>
           <ServiceRegister revision={0} mode="summary" defaultPeriod="month"/>
         </>}
