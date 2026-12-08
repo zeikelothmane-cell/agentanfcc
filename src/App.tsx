@@ -5,6 +5,7 @@ import GuidedRequest from './GuidedRequest'
 import ServiceRegister from './ServiceRegister'
 import CommercialRegister from './CommercialRegister'
 import {justiceRC} from './commercialRegister'
+import {useRcPortalReturn} from './RcPortalReturn'
 import { StudioBrand } from './StudioVisual'
 import { api } from './api'
 import GuidedDialog from './GuidedDialog'
@@ -22,9 +23,11 @@ const navigation = [
   { id: 'finance', label: 'Finances', icon: WalletCards },
 ] as const
 
-export default function App({ onSignOut, role }: { onSignOut: () => void; role: AccountRole }) {
+export default function App({ onSignOut, role, accountId }: { onSignOut: () => void; role: AccountRole; accountId:string }) {
   const [section, setSection] = useState<Exclude<typeof navigation[number]['id'],'commercial'>>('dashboard')
   const isAdmin = role === 'admin'
+  const [financeVersion,setFinanceVersion]=useState(0)
+  const rcReturn=useRcPortalReturn(accountId,()=>setFinanceVersion(n=>n+1))
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [showInternalRC,setShowInternalRC]=useState(false)
@@ -68,7 +71,7 @@ export default function App({ onSignOut, role }: { onSignOut: () => void; role: 
           onClick={()=>setSidebarOpen(value=>!value)}>{sidebarOpen?<X size={18}/>:<Menu size={18}/>} Menu</button>
         <nav id="studio-nav" className={`studio-nav ${sidebarOpen?'studio-nav-open':''}`} aria-label="Navigation principale">
           {navigation.filter(item=>item.id!=='finance'||isAdmin).map(item => item.id==='commercial'
-            ? <a key={item.id} href={justiceRC} target="_blank" rel="noopener noreferrer" onClick={()=>setSidebarOpen(false)}><item.icon size={16} aria-hidden="true"/>{item.label}<ArrowUpRight size={13} aria-hidden="true"/></a>
+            ? <a key={item.id} href={justiceRC} target="_blank" rel="noopener noreferrer" onClick={()=>{rcReturn.opened();setSidebarOpen(false)}}><item.icon size={16} aria-hidden="true"/>{item.label}<ArrowUpRight size={13} aria-hidden="true"/></a>
             : <button type="button" key={item.id} onClick={()=>navigate(item.id)}
               aria-current={section===item.id?'page':undefined}><item.icon size={16} aria-hidden="true"/>{item.label}</button>)}
         </nav>
@@ -80,6 +83,7 @@ export default function App({ onSignOut, role }: { onSignOut: () => void; role: 
     </header>
     <main className="studio-main">
       <div key={section} className="studio-content studio-section-enter">
+        {rcReturn.content}
         {error && <p role="alert" className="flex gap-2 rounded-xl bg-red-50 p-4 text-red-700"><AlertCircle size={17}/>{error}</p>}
         {section==='dashboard' && <>
           <section className="studio-hero">
@@ -104,7 +108,7 @@ export default function App({ onSignOut, role }: { onSignOut: () => void; role: 
               {isAdmin && <button type="button" onClick={()=>navigate('finance')}><WalletCards size={22}/><span>Finances</span><ArrowUpRight size={19}/></button>}
             </div>
           </section>
-          {isAdmin && <><ServiceRegister revision={0} mode="summary" defaultPeriod="day"/><CreateOperator/></>}
+          {isAdmin && <><ServiceRegister revision={financeVersion} mode="summary" defaultPeriod="day"/><CreateOperator/></>}
         </>}
         {section==='clients' && <div className="studio-client-area">
           <label className="studio-search"><Search size={19} aria-hidden="true"/><input aria-label="Rechercher un client" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un client…"/></label>
@@ -120,7 +124,7 @@ export default function App({ onSignOut, role }: { onSignOut: () => void; role: 
         {section==='guided' && <GuidedRequest clients={clients} showSummary={isAdmin} onClientSaved={client=>setClients(old=>[client,...old])}/>}
         {section==='finance' && isAdmin && <>
           <PageHeader title="Finances"/>
-          <ServiceRegister revision={0} mode="summary" defaultPeriod="month"/>
+          <ServiceRegister revision={financeVersion} mode="summary" defaultPeriod="month"/>
         </>}
       </div>
     </main>
