@@ -52,6 +52,9 @@ export default function AuthGate({children}: {children: (onSignOut: () => void) 
         <button type="submit" disabled={busy} className="studio-button studio-button-dark">{busy?'Connexion…':'Se connecter'} <ArrowRight size={18}/></button>
       </form>
     </div>
-    <div className="studio-login-art"><StudioVisual/></div>
+    <div className="studio-login-art">
+      <StudioVisual/>
+      <p>Vos demandes foncières,<br/>au même endroit.</p>
+    </div>
   </main>
 }

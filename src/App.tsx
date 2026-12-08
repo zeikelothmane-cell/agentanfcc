@@ -68,16 +68,22 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
         {section==='dashboard' && <>
           <section className="studio-hero">
             <div className="studio-hero-content">
-              <h1>Votre espace<br/>de travail ANCFCC.</h1>
-              <p>Préparez vos demandes, suivez vos CPP et retrouvez vos dossiers.</p>
+              <h1>Vos demandes foncières,<br/><span>au même endroit.</span></h1>
+              <p>Préparez les demandes de vos clients et retrouvez chaque dossier grâce à son code de suivi.</p>
               <div className="studio-hero-actions">
                 <button type="button" className="studio-button studio-button-lime" onClick={()=>navigate('guided')}>Nouvelle demande <ArrowRight size={17}/></button>
-                <button type="button" className="studio-button studio-button-ghost" onClick={()=>navigate('demands')}>Voir les dossiers</button>
+                <button type="button" className="studio-button studio-button-outline" onClick={()=>navigate('demands')}>Voir les dossiers</button>
               </div>
             </div>
-            <StudioVisual/>
           </section>
-          <button type="button" className="studio-dashboard-link" onClick={()=>navigate('clients')}><Users size={18}/> {clients.length} {clients.length===1?'fiche client':'fiches clients'} <ArrowRight size={17}/></button>
+          <section className="studio-feature" aria-label="Accès rapides">
+            <StudioVisual/>
+            <div className="studio-feature-links">
+              <button type="button" onClick={()=>navigate('guided')}><ShieldCheck size={23}/><span>Assistant ANCFCC</span><ArrowRight size={18}/></button>
+              <button type="button" onClick={()=>navigate('clients')}><Users size={23}/><span>Clients <small>{clients.length} {clients.length===1?'fiche':'fiches'}</small></span><ArrowRight size={18}/></button>
+              <button type="button" onClick={()=>navigate('finance')}><WalletCards size={23}/><span>Finances</span><ArrowRight size={18}/></button>
+            </div>
+          </section>
           <ServiceRegister revision={0} mode="summary" defaultPeriod="day"/>
         </>}
         {section==='clients' && <div className="studio-client-area">

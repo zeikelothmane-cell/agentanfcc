@@ -1,4 +1,5 @@
-import { Layers3, Landmark, MoveUpRight } from 'lucide-react'
+import { Landmark } from 'lucide-react'
+import planImage from './assets/plan-editorial.webp'
 
 export function StudioBrand() {
   return <div className="studio-brand">
@@ -8,11 +9,5 @@ export function StudioBrand() {
 }
 
 export function StudioVisual() {
-  return <div className="studio-visual" aria-hidden="true">
-    <div className="studio-orbit studio-orbit-outer"/>
-    <div className="studio-orbit studio-orbit-inner"/>
-    <span className="studio-visual-tile studio-visual-offset"/>
-    <span className="studio-visual-tile studio-visual-main"><Layers3 size={78} strokeWidth={1.1}/></span>
-    <span className="studio-visual-corner"><MoveUpRight size={22}/></span>
-  </div>
+  return <img className="studio-visual" src={planImage} width={1200} height={584} alt="" aria-hidden="true"/>
 }
