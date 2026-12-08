@@ -68,7 +68,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
         {section==='dashboard' && <>
           <section className="studio-hero">
             <div className="studio-hero-content">
-              <h1>Vos dossiers fonciers.<br/><span>En toute clarté.</span></h1>
+              <h1>Les dossiers fonciers,<br/>à portée de main.</h1>
               <p>Préparez une demande, enregistrez le CPP et retrouvez vos dossiers à tout moment.</p>
             </div>
             <div className="studio-hero-actions">

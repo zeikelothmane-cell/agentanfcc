@@ -40,19 +40,31 @@ export default function AuthGate({children}: {children: (onSignOut: () => void) 
     }
   }
 
-  return <main className="studio-login">
-    <div className="studio-login-pane">
+  return <div className="studio-login">
+    <header className="studio-login-bar">
       <StudioBrand/>
-      <form className="studio-login-form" onSubmit={signIn}>
-        <h1>Votre espace<br/><span>Agent Pro.</span></h1>
-        <label>Email<input className="input" type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
-        <label>Mot de passe<input className="input" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
-        {error && <p className="text-red-700" role="alert">{error}</p>}
-        <button type="submit" disabled={busy} className="studio-action studio-action-dark"><span>{busy?'Connexion…':'Se connecter'}</span><span className="studio-action-arrow"><ArrowUpRight size={18} aria-hidden="true"/></span></button>
-      </form>
-    </div>
-    <div className="studio-login-art">
-      <StudioVisual/>
-    </div>
-  </main>
+      <a className="studio-button studio-button-dark" href="#connexion">Accéder à l’agent <ArrowUpRight size={16} aria-hidden="true"/></a>
+    </header>
+    <main className="studio-login-main">
+      <section className="studio-hero studio-section-enter">
+        <div className="studio-hero-content">
+          <h1>Vos demandes ANCFCC,<br/>en un seul espace.</h1>
+          <p>Préparez vos dossiers et suivez vos demandes par code CPP.</p>
+        </div>
+      </section>
+      <section className="studio-login-art studio-section-enter" id="connexion" aria-labelledby="login-title">
+        <StudioVisual/>
+        <form className="studio-login-form" onSubmit={signIn}>
+          <h2 id="login-title">Connexion</h2>
+          <label>Email<input className="input" type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
+          <label>Mot de passe<input className="input" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+          {error && <p className="text-red-700" role="alert">{error}</p>}
+          <button type="submit" disabled={busy} className="studio-action studio-action-dark">
+            <span>{busy?'Connexion…':'Se connecter'}</span>
+            <span className="studio-action-arrow"><ArrowUpRight size={18} aria-hidden="true"/></span>
+          </button>
+        </form>
+      </section>
+    </main>
+  </div>
 }
