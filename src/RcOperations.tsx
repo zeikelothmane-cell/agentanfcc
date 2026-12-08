@@ -1,34 +1,50 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {supabase} from './session'
-import {parseRcNumber} from './rcPortalFee'
+import {parseRcFee,parseRcNumber,standardRcOperation} from './rcPortalFee'
+import {amount} from './ancfccServices'
+import GuidedDialog from './GuidedDialog'
 
 type Row={visit_id:string;rc_number:string|null;rc_court:string|null;operation_kind:string|null;business_date:string}
+type AdminRow=Row&{owner_id:string;service_fee:number;version:number}
+type Change={kind:'edit'|'delete';row:AdminRow}
 const pageSize=20
 const businessDate=new Intl.DateTimeFormat('fr-MA',{dateStyle:'medium',timeZone:'UTC'})
-export default function RcOperations({revision}:{revision:number}){
+
+export default function RcOperations({revision,isAdmin=false,onChanged}:{revision:number;isAdmin?:boolean;onChanged:()=>void}){
  const [filter,setFilter]=useState('')
  const [search,setSearch]=useState('')
  const [page,setPage]=useState(0)
- const [total,setTotal]=useState(0)
+ const [hasMore,setHasMore]=useState(false)
  const [rows,setRows]=useState<Row[]>([])
  const [loading,setLoading]=useState(true)
  const [loadError,setLoadError]=useState(false)
  const [error,setError]=useState(false)
+ const [notice,setNotice]=useState('')
+ const [change,setChange]=useState<Change|null>(null)
  useEffect(()=>{
   if(!supabase){setLoadError(true);setLoading(false);return}
   let live=true
-  setLoading(true);setLoadError(false)
-  let query=supabase.from('rc_service_fees').select('visit_id,rc_number,rc_court,operation_kind,business_date',{count:'exact'})
-  if(search)query=query.eq('rc_number',search)
-  void query.order('created_at',{ascending:false}).order('visit_id').range(page*pageSize,(page+1)*pageSize-1)
-   .then(({data,error,count})=>{
-    if(!live)return
-    if(error){setLoadError(true);setRows([])}
-    else{setRows((data||[]) as Row[]);setTotal(count||0)}
-    setLoading(false)
-   })
+  setLoading(true);setLoadError(false);setRows([])
+  const offset=page*pageSize
+  let query
+  if(isAdmin)query=supabase.rpc('admin_rc_operations',{p_rc_number:search||null,p_offset:offset})
+  else{
+   let own=supabase.from('rc_service_fees').select('visit_id,rc_number,rc_court,operation_kind,business_date')
+   if(search)own=own.eq('rc_number',search)
+   query=own.order('created_at',{ascending:false}).order('visit_id').range(offset,offset+pageSize)
+  }
+  void Promise.resolve(query).then(({data,error})=>{
+   if(!live)return
+   if(error){setLoadError(true);setRows([])}
+   else{
+    const result=(data||[]) as Row[]
+    if(!result.length&&page>0){setPage(page-1);return}
+    setRows(result.slice(0,pageSize));setHasMore(result.length>pageSize)
+   }
+   setLoading(false)
+  }).catch(()=>{if(live){setLoadError(true);setLoading(false)}})
   return()=>{live=false}
- },[search,page,revision])
+ },[search,page,revision,isAdmin])
  function submit(event:React.FormEvent){
   event.preventDefault()
   const rc=parseRcNumber(filter)
@@ -43,16 +59,75 @@ export default function RcOperations({revision}:{revision:number}){
    {search&&<button type="button" className="guided-button guided-button-secondary" onClick={()=>{setFilter('');setSearch('');setPage(0);setError(false)}}>Voir toutes les opérations</button>}
   </form>
   {error&&<p role="alert">Saisissez un numéro RC en chiffres.</p>}
+  {notice&&<p role="status" className="text-emerald-900">{notice}</p>}
   {loading?<p role="status">Chargement…</p>:loadError?<p role="alert">Historique RC indisponible.</p>:rows.length?
    <ul className="divide-y divide-slate-200">
-    {rows.map(row=><li key={row.visit_id} className="py-3">
+    {rows.map(row=>{
+     const admin=isAdmin&&'owner_id' in row?row as AdminRow:null
+     return <li key={admin?admin.owner_id+':'+row.visit_id:row.visit_id} className="space-y-2 py-3">
       <div className="flex flex-wrap gap-2"><strong>{row.rc_number?'RC '+row.rc_number:'Numéro RC non renseigné'}</strong><span>{businessDate.format(new Date(row.business_date+'T00:00:00Z'))}</span></div>
       <div>{row.operation_kind||'Opération RC enregistrée avant la mise à jour'}{row.rc_court?' · '+row.rc_court:''}</div>
-    </li>)}
+      {admin&&<>
+       <p>Frais de service : <strong>{amount(Number(admin.service_fee))}</strong></p>
+       <div className="flex flex-wrap gap-2">
+        <button type="button" className="guided-button guided-button-secondary" onClick={()=>{setNotice('');setChange({kind:'edit',row:admin})}}>Modifier</button>
+        <button type="button" className="guided-button guided-button-secondary text-red-700" onClick={()=>{setNotice('');setChange({kind:'delete',row:admin})}}>Supprimer</button>
+       </div>
+      </>}
+     </li>
+    })}
    </ul>:<p>Aucune opération RC trouvée.</p>}
-   {!loading&&!loadError&&(total>pageSize||page>0)&&<div className="flex gap-3">
+   {!loading&&!loadError&&(hasMore||page>0)&&<div className="flex gap-3">
     <button type="button" disabled={page===0} onClick={()=>setPage(page-1)}>Précédent</button>
-    <button type="button" disabled={(page+1)*pageSize>=total} onClick={()=>setPage(page+1)}>Suivant</button>
+    <button type="button" disabled={!hasMore} onClick={()=>setPage(page+1)}>Suivant</button>
    </div>}
+   {isAdmin&&change&&<ManageRcOperation change={change} close={()=>setChange(null)} onSaved={message=>{setChange(null);setNotice(message);onChanged()}}/>}
  </section>
+}
+
+function ManageRcOperation({change,close,onSaved}:{change:Change;close:()=>void;onSaved:(message:string)=>void}){
+ const {row,kind}=change
+ const isDelete=kind==='delete'
+ const [number,setNumber]=useState(row.rc_number||'')
+ const [court,setCourt]=useState(row.rc_court||'')
+ const [operation,setOperation]=useState(row.operation_kind||standardRcOperation)
+ const [price,setPrice]=useState(String(row.service_fee))
+ const [busy,setBusy]=useState(false)
+ const [error,setError]=useState('')
+ const writing=useRef(false)
+ async function save(e:React.FormEvent){
+  e.preventDefault()
+  if(!supabase||writing.current)return
+  const parsedNumber=parseRcNumber(number),fee=parseRcFee(price)
+  if(!isDelete&&(!parsedNumber||!operation.trim()||fee===null)){setError('Vérifie le numéro RC, la nature de l’opération et le prix.');return}
+  writing.current=true;setBusy(true);setError('')
+  try{
+   const {data,error}=await supabase.rpc('admin_manage_rc_operation',{
+    p_owner_id:row.owner_id,p_visit_id:row.visit_id,p_version:row.version,p_delete:isDelete,
+    p_rc_number:isDelete?null:parsedNumber,p_rc_court:isDelete?null:court.trim()||null,
+    p_operation_kind:isDelete?null:operation.trim(),p_service_fee:isDelete?null:fee
+   })
+   if(error)throw error
+   if(data!==true){setError('Cette opération a changé entre-temps. Ferme la fenêtre et recharge la liste.');return}
+   onSaved(isDelete?'Opération supprimée de la liste et des totaux.':'Opération modifiée. Les totaux sont mis à jour.')
+  }catch{setError('Action impossible. Vérifie ta connexion et tes droits, puis réessaie.')}
+  finally{writing.current=false;setBusy(false)}
+ }
+ return <GuidedDialog title={isDelete?'Supprimer l’opération RC ?':'Modifier l’opération RC'} onCancel={()=>{if(!busy)close()}}>
+  <form className="space-y-3" onSubmit={e=>void save(e)}>
+   {isDelete
+    ? <p><strong>{row.rc_number?'RC '+row.rc_number:'Opération sans numéro RC'}</strong> · {row.operation_kind||'Opération RC'} · {amount(Number(row.service_fee))}. Elle sera retirée de l’historique et des totaux. Les autres opérations restent intactes.</p>
+    : <fieldset disabled={busy} className="space-y-3">
+      <label>Numéro RC<input className="input" value={number} required inputMode="numeric" pattern="[0-9]{1,20}" maxLength={20} onChange={e=>setNumber(e.target.value)}/></label>
+      <label>Tribunal d’immatriculation (facultatif)<input className="input" value={court} maxLength={160} onChange={e=>setCourt(e.target.value)}/></label>
+      <label>Opération<input className="input" value={operation} required maxLength={100} onChange={e=>setOperation(e.target.value)}/></label>
+      <label>Prix du service (DH)<input className="input" value={price} required inputMode="decimal" maxLength={11} onChange={e=>setPrice(e.target.value)}/></label>
+     </fieldset>}
+   {error&&<p role="alert" className="text-red-700">{error}</p>}
+   <div className="guided-dialog-actions">
+    <button type="button" disabled={busy} autoFocus={isDelete} className="guided-button guided-button-secondary" onClick={close}>Annuler</button>
+    <button type="submit" disabled={busy} className={'guided-button guided-button-primary '+(isDelete?'bg-red-700':'')}>{isDelete?'Confirmer la suppression':'Enregistrer les modifications'}</button>
+   </div>
+  </form>
+ </GuidedDialog>
 }
