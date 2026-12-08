@@ -33,9 +33,9 @@ try {
   // Synthetic CNIE layout: no name labels, given name above family name.
   ctx.fillStyle='#faf2e8';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='black';ctx.font='bold 44px Arial'
   ctx.fillText('ROYAUME DU MAROC',50,91);ctx.fillText('CARTE NATIONALE',50,145)
-  ctx.fillText('AMINE',600,285);ctx.fillText('EXEMPLE',600,363)
-  ctx.fillText('Né le 01.01.1980',600,454);ctx.fillText('AB123456',125,934)
-  ctx.direction='rtl';ctx.textAlign='right';ctx.fillText('أمين',1510,285);ctx.fillText('مثال',1510,363);ctx.direction='ltr';ctx.textAlign='left'
+  ctx.fillText('AMINE',600,285);ctx.fillText('EXEMPLE',600,411)
+  ctx.fillText('Né le 01.01.1980',600,478);ctx.fillText('AB123456',125,934)
+  ctx.direction='rtl';ctx.textAlign='right';ctx.fillText('أمين',1581,265);ctx.fillText('مثال',1581,382);ctx.direction='ltr';ctx.textAlign='left'
   const guidedFrontPhoto=c.toDataURL('image/png')
   const guided=await recognizeCard(c,'front','auto',()=>{},{framed:true})
   ctx.fillStyle='#f1f6f7';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='black'
@@ -76,12 +76,13 @@ try {
   window.testFace=0
   navigator.mediaDevices.getUserMedia=async()=>{
    const img=photos[window.testFace]
-   const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=1009
+   const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920
    const context=canvas.getContext('2d')
-   const box=cardFrame(canvas.width,canvas.height)
+   const viewHeight=canvas.width/1.586;const box=cardFrame(canvas.width,viewHeight)
    function paint(){
     context.fillStyle='#383838';context.fillRect(0,0,canvas.width,canvas.height)
-    context.drawImage(img,box.x*canvas.width,box.y*canvas.height,box.w*canvas.width,box.h*canvas.height)
+    const shift=window.testFace===0?canvas.width*.027:0
+    context.drawImage(img,box.x*canvas.width+shift,(canvas.height-viewHeight)/2+box.y*viewHeight,box.w*canvas.width,box.h*viewHeight)
    }
    paint()
    const stream=canvas.captureStream(10)

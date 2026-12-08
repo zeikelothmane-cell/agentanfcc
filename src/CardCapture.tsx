@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ChevronLeft,CircleHelp,IdCard,X,Zap,ZapOff} from 'lucide-react'
-import {cardFrame,inspectFrame} from './captureQuality'
+import {cardFrame,inspectFrame,type Frame} from './captureQuality'
 import {printedZones,recognizeCard,type ScanStage} from './cinOcr'
 import {fieldsFromScanSide,type IdentityFields} from './identity'
 
@@ -12,7 +12,7 @@ const frontFields=[['first','Prénom en français'],['last','Nom en français'],
 const backFields=[['address','Adresse du verso']] as const
 type ImageSource={source:CanvasImageSource;width:number;height:number}
 const ratio=1.586
-const emptyHint='Rapprochez-vous de la caméra'
+const emptyHint='Placez les quatre bords de la carte dans le cadre'
 
 function drawFrame({source,width,height}:ImageSource,context:CanvasRenderingContext2D,outW:number,outH:number){
  const w=Math.min(width,height*outW/outH),h=w*outH/outW
@@ -106,7 +106,7 @@ export default function CardCapture({onClose,onRead}:Props){
   })
  },[side,stop])
 
- const capture=useCallback((framed=false)=>{
+ const capture=useCallback((bounds?:Frame)=>{
   const v=video.current
   if(!stream.current||!v?.videoWidth||v.readyState<2)return
   const c=document.createElement('canvas')
@@ -114,8 +114,8 @@ export default function CardCapture({onClose,onRead}:Props){
   const context=c.getContext('2d')
   if(!context)return
   drawFrame({source:v,width:v.videoWidth,height:v.videoHeight},context,c.width,c.height)
-  if(!framed){review(c);return}
-  const b=cardFrame(c.width,c.height)
+  if(!bounds){review(c);return}
+  const b=bounds
   const card=document.createElement('canvas')
   card.width=Math.round(c.width*b.w);card.height=Math.round(c.height*b.h)
   card.getContext('2d')?.drawImage(c,c.width*b.x,c.height*b.y,c.width*b.w,c.height*b.h,0,0,card.width,card.height)
@@ -138,11 +138,11 @@ export default function CardCapture({onClose,onRead}:Props){
    const rgba=context.getImageData(0,0,width,height).data
    const luma=new Uint8Array(width*height)
    for(let i=0;i<luma.length;i++)luma[i]=(rgba[i*4]*77+rgba[i*4+1]*150+rgba[i*4+2]*29)>>8
-   const {framed,steady}=inspectFrame(luma,width,height,guide,previous)
+   const {framed,steady,bounds}=inspectFrame(luma,width,height,guide,previous)
    previous=luma
    stable=framed&&steady?stable+1:0
    setHint(framed?'Ne bougez plus…':emptyHint)
-   if(stable>=4)capture(true)
+   if(stable>=4&&bounds)capture(bounds)
   },170)
   return()=>window.clearInterval(timer)
  },[camera,automatic,photo,tips,capture])
@@ -197,6 +197,7 @@ export default function CardCapture({onClose,onRead}:Props){
  const label=side==='front'?'Recto':'Verso'
  const guide=cardFrame(144,Math.round(144/ratio))
  const overlay=printedZones[stage]
+ const previewRatio=photo?photo.width/photo.height:ratio
  const fields=side==='front'?frontFields:backFields
  const iconButton='grid size-11 shrink-0 place-items-center rounded-full text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white'
  return <dialog ref={dialog} aria-label="Scanner la carte d’identité" onCancel={e=>{e.preventDefault();onClose()}}
@@ -213,7 +214,7 @@ export default function CardCapture({onClose,onRead}:Props){
      {photo?reading?'Lecture automatique en cours…':'Vérifiez les données lues sur cette face.':side==='front'?'Placez le recto de votre CIN dans le cadre.':'Retournez la CIN et alignez le verso dans le cadre.'}
     </p>
     <div className="overflow-hidden rounded-[14px] border-[3px] border-white">
-     <div className="relative aspect-[1.586] bg-[#181818]">
+     <div className="relative bg-[#181818]" style={{aspectRatio:previewRatio}}>
       {photo?<img src={preview} alt={'Aperçu du '+face} className="absolute inset-0 size-full object-contain"/>:camera?<video ref={video} autoPlay muted playsInline onCanPlay={()=>setReady(true)} className="absolute inset-0 size-full object-cover"/>:null}
       {!photo&&<div aria-hidden="true" className="pointer-events-none absolute" style={{left:guide.x*100+'%',top:guide.y*100+'%',width:guide.w*100+'%',height:guide.h*100+'%'}}>
        <i className="absolute left-0 top-0 size-4 rounded-tl-md border-l-[3px] border-t-[3px] border-white"/>
@@ -239,7 +240,7 @@ export default function CardCapture({onClose,onRead}:Props){
     {error&&<p role="alert" className="mt-3 text-center text-sm text-amber-200">{error}</p>}
     {!photo&&<div className="mt-5 text-center">
      <button type="button" aria-expanded={tips} onClick={()=>setTips(v=>!v)} className="mx-auto flex items-center gap-2 rounded px-2 py-1 text-[15px]"><CircleHelp aria-hidden size={19}/>Conseils de capture</button>
-     {tips&&<p className="mt-2 text-sm text-white/75">Posez la carte sur un fond uni, rapprochez les quatre bords des repères et évitez les reflets.</p>}
+     {tips&&<p className="mt-2 text-sm text-white/75">Posez la carte sur un fond uni contrasté. Laissez un peu d’espace autour des quatre bords, sans reflet.</p>}
      {(!camera&&!loading||tips)&&<div className="mt-3 flex flex-wrap justify-center gap-4 text-sm">
       {!camera&&!loading&&<button type="button" className="underline" onClick={()=>void start()}>Ouvrir la caméra</button>}
       <label className="cursor-pointer underline">Choisir dans la galerie<input aria-label={'Choisir le '+face} type="file" accept="image/*" className="sr-only" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void useFile(file)}}/></label>
