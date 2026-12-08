@@ -6,6 +6,6 @@ import './index.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <AuthGate><App /></AuthGate>
+    <AuthGate>{onSignOut => <App onSignOut={onSignOut}/>}</AuthGate>
   </React.StrictMode>
 )

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, FileText, LayoutDashboard, Menu, Plus, ShieldCheck, Users, WalletCards, X } from 'lucide-react'
+import { AlertCircle, ArrowRight, FileText, LayoutDashboard, Menu, Pencil, Plus, Search, ShieldCheck, Trash2, Users, WalletCards, X } from 'lucide-react'
 import IdentityEntry, { emptyIdentity, arabicValues, type Identity } from './IdentityEntry'
 import GuidedRequest from './GuidedRequest'
 import ServiceRegister from './ServiceRegister'
+import { StudioBrand, StudioVisual } from './StudioVisual'
 import { api } from './api'
 import type { Client } from './types'
 
@@ -14,7 +15,7 @@ const navigation = [
   { id: 'finance', label: 'Finances', icon: WalletCards },
 ] as const
 
-export default function App() {
+export default function App({ onSignOut }: { onSignOut: () => void }) {
   const [section, setSection] = useState<typeof navigation[number]['id']>('dashboard')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [clientModal, setClientModal] = useState<{ client: Client | null } | null>(null)
@@ -42,35 +43,49 @@ export default function App() {
     }
   }
 
-  return <div className="min-h-screen bg-cream">
-    {sidebarOpen && <button aria-label="Fermer le menu" className="fixed inset-0 z-30 bg-black/30 lg:hidden" onClick={() => setSidebarOpen(false)}/>}
-    <aside className={`fixed inset-y-0 left-0 z-40 w-72 bg-forest text-white transition-transform lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-      <div className="flex h-20 items-center justify-between px-6">
-        <div><p className="font-semibold">ANCFCC</p><p className="text-xs text-white/60">Agent Pro</p></div>
-        <button aria-label="Fermer le menu" className="lg:hidden" onClick={() => setSidebarOpen(false)}><X size={20}/></button>
+  function navigate(next: typeof section) {
+    setSection(next)
+    setSidebarOpen(false)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+
+  return <div className="studio-app">
+    <header className="studio-top">
+      <div className="studio-top-inner">
+        <StudioBrand/>
+        <button type="button" className="studio-menu-toggle studio-button studio-button-outline" aria-expanded={sidebarOpen} aria-controls="studio-nav"
+          onClick={()=>setSidebarOpen(value=>!value)}>{sidebarOpen?<X size={18}/>:<Menu size={18}/>} Menu</button>
+        <nav id="studio-nav" className={`studio-nav ${sidebarOpen?'studio-nav-open':''}`} aria-label="Navigation principale">
+          {navigation.map(item => <button type="button" key={item.id} onClick={()=>navigate(item.id)}
+            aria-current={section===item.id?'page':undefined}><item.icon size={16} aria-hidden="true"/>{item.label}</button>)}
+        </nav>
+        <button type="button" className="studio-signout" onClick={onSignOut}>Déconnexion</button>
       </div>
-      <nav className="space-y-1 px-3">
-        {navigation.map(item => <button key={item.id} onClick={() => { setSection(item.id); setSidebarOpen(false) }}
-          className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm ${section === item.id ? 'bg-white text-forest' : 'text-white/75 hover:bg-white/10'}`}>
-          <item.icon size={19}/>{item.label}
-        </button>)}
-      </nav>
-    </aside>
-    <main className="lg:ml-72">
-      <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-white px-4 md:px-8">
-        <button aria-label="Ouvrir le menu" className="lg:hidden" onClick={() => setSidebarOpen(true)}><Menu size={22}/></button>
-        {section==='clients' && <input aria-label="Rechercher un client" className="input max-w-md" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un client…"/>}
-      </header>
-      <div className="space-y-4 p-4 md:p-8">
+    </header>
+    <main className="studio-main">
+      <div className="studio-content">
         {error && <p role="alert" className="flex gap-2 rounded-xl bg-red-50 p-4 text-red-700"><AlertCircle size={17}/>{error}</p>}
         {section==='dashboard' && <>
-          <PageHeader title="Tableau de bord" subtitle={`${clients.length} fiche(s) client`} action="Nouvelle demande" onAction={()=>setSection('guided')}/>
+          <section className="studio-hero">
+            <div className="studio-hero-content">
+              <h1>Votre espace<br/>de travail ANCFCC.</h1>
+              <p>Préparez vos demandes, suivez vos CPP et retrouvez vos dossiers.</p>
+              <div className="studio-hero-actions">
+                <button type="button" className="studio-button studio-button-lime" onClick={()=>navigate('guided')}>Nouvelle demande <ArrowRight size={17}/></button>
+                <button type="button" className="studio-button studio-button-ghost" onClick={()=>navigate('demands')}>Voir les dossiers</button>
+              </div>
+            </div>
+            <StudioVisual/>
+          </section>
+          <button type="button" className="studio-dashboard-link" onClick={()=>navigate('clients')}><Users size={18}/> {clients.length} {clients.length===1?'fiche client':'fiches clients'} <ArrowRight size={17}/></button>
           <ServiceRegister revision={0} mode="summary" defaultPeriod="day"/>
         </>}
-        {section==='clients' && <ClientsSection clients={clients} search={search} onNew={()=>setClientModal({client:null})}
-          onEdit={client=>setClientModal({client})} onDelete={client=>void deleteClient(client)}/>}
+        {section==='clients' && <div className="studio-client-area">
+          <label className="studio-search"><Search size={19} aria-hidden="true"/><input aria-label="Rechercher un client" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un client…"/></label>
+          <ClientsSection clients={clients} search={search} onNew={()=>setClientModal({client:null})}
+          onEdit={client=>setClientModal({client})} onDelete={client=>void deleteClient(client)}/></div>}
         {section==='demands' && <>
-          <PageHeader title="Demandes" action="Nouvelle demande" onAction={()=>setSection('guided')}/>
+          <PageHeader title="Demandes" action="Nouvelle demande" onAction={()=>navigate('guided')}/>
           <ServiceRegister revision={0} mode="manage" defaultPeriod="all"/>
         </>}
         {section==='guided' && <GuidedRequest clients={clients}/>}
@@ -96,7 +111,7 @@ function ClientsSection({ clients, search, onNew, onEdit, onDelete }: { clients:
       <PageHeader title="Gestion des clients" subtitle={`${clients.length} dossiers clients`} action="Nouveau client" onAction={onNew} />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {filtered.map((client) => (
-          <div key={client.id} className="rounded-2xl border border-slate-100 bg-white p-5 shadow-card">
+          <div key={client.id} className="studio-client-card">
             <div className="flex items-center gap-3">
               <div className="grid h-12 w-12 place-items-center rounded-full bg-forest text-sm font-bold text-white">{client.firstName[0]}{client.lastName[0]}</div>
               <div className="min-w-0"><h3 className="truncate font-semibold text-slate-800">{client.firstName} {client.lastName}</h3><p className="text-xs text-slate-500">CIN {client.cin || '—'}</p></div>
@@ -105,7 +120,7 @@ function ClientsSection({ clients, search, onNew, onEdit, onDelete }: { clients:
               <div><p className="text-xs text-slate-400">Téléphone</p><p className="mt-1 text-slate-700">{client.phone || '—'}</p></div>
               <div><p className="text-xs text-slate-400">Titre foncier</p><p className="mt-1 text-slate-700">{client.landTitle || '—'}</p></div>
             </div>
-            <div className="mt-4 flex gap-4 text-sm"><button onClick={()=>onEdit(client)} className="font-semibold text-forest">Modifier</button><button onClick={()=>onDelete(client)} className="text-red-700">Supprimer</button></div>
+            <div className="studio-client-actions"><button onClick={()=>onEdit(client)} className="studio-button studio-button-outline"><Pencil size={16}/> Modifier</button><button onClick={()=>onDelete(client)} className="studio-button studio-button-danger"><Trash2 size={16}/> Supprimer</button></div>
           </div>
         ))}
       </div>
@@ -115,8 +130,8 @@ function ClientsSection({ clients, search, onNew, onEdit, onDelete }: { clients:
 }
 
 function PageHeader({ title, subtitle, action, onAction }: { title: string; subtitle?: string; action?: string; onAction?: () => void }) {
-  return <div className="mb-7 flex items-end justify-between gap-4"><div><h1 className="text-2xl font-bold text-forest">{title}</h1>{subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}</div>
-    {action && onAction && <button onClick={onAction} className="flex h-11 items-center gap-2 rounded-xl bg-forest px-4 text-sm font-semibold text-white"><Plus size={18} /> {action}</button>}
+  return <div className="studio-page-header"><div><h1>{title}</h1>{subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}</div>
+    {action && onAction && <button onClick={onAction} className="studio-button studio-button-dark"><Plus size={17}/> {action} <ArrowRight size={16}/></button>}
   </div>
 }
 
