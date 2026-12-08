@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowRight, FileCheck2, FolderOpen, IdCard, Landmark, Layers3, Map, Plus, Ruler, Ticket, Trash2 } from 'lucide-react'
 import IdentityEntry, { emptyIdentity, arabicValues, type Identity } from './IdentityEntry'
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from './session'
@@ -12,6 +13,7 @@ import { amount, businessDate, normalizeCpp, normalizePhone, officialUrl, servic
 type Title = { office: string; number: string; index: string; special: string }
 type Saved = {service:AncfccService;phone:string|null;last_fr:string|null;first_fr:string|null;identity_number:string|null;id:string;client_id:string|null;last_ar:string;first_ar:string;address:string;email:string;titles:Title[];step:number;cpp:string;updated_at:string}
 const emptyTitle = (): Title => ({office:'',number:'',index:'',special:''})
+const serviceIcons = { property: FileCheck2, plan: Map, area: Ruler }
 const steps = ['Préparer le formulaire','Vérifier les titres sur le portail','Valider le téléphone sur le portail','Payer sur la page bancaire','Conserver le reçu et le CPP','Attendre le SMS de disponibilité','Suivre et télécharger le certificat']
 export default function GuidedRequest({clients}:{clients:Client[]}) {
  const [clientId,setClientId]=useState('')
@@ -23,14 +25,15 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  const [titles,setTitles]=useState<Title[]>([emptyTitle()])
  const [step,setStep]=useState(0)
  const [cpp,setCpp]=useState('')
- const [service,setService]=useState<AncfccService>('property')
+ const [selectedService,setService]=useState<AncfccService | null>(null)
+ const service=selectedService ?? 'property'
  const { indices: officeIndices, specials: officeSpecialIndices } = officeOptions(service)
  const [phone,setPhone]=useState('')
  const [fee,setFee]=useState('')
  const [revision,setRevision]=useState(0)
  const saving=useRef(false)
  const feeInput=useRef<HTMLInputElement>(null)
- const serviceInput=useRef<HTMLSelectElement>(null)
+ const serviceInput=useRef<HTMLButtonElement>(null)
  const [titleCheck,setTitleCheck]=useState<{query:string;keys:string[]}>({query:'',keys:[]})
  const titleQuery=JSON.stringify(titles.filter(t=>t.office&&t.index&&t.number.trim()).map(titleKey))
  const duplicateKeys=titleCheck.query===titleQuery?titleCheck.keys:[]
@@ -60,7 +63,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  }
  useEffect(()=>{void load()},[])
  function openCase(d:Saved){fillIdentity(d.client_id??'',d);setId(d.id);setClientId(d.client_id??'');setEmail(d.email);setTitles(d.titles.length?d.titles.map(title=>normalizeTitle(title,d.service)):[emptyTitle()]);setStep(d.step);setCpp(d.cpp||'');setFee('');setService(d.service||'property');setRegisterMessage('');setMessage('Dossier chargé')}
- function reset(){fillIdentity('');setId('');setClientId('');setEmail('');setTitles([emptyTitle()]);setStep(0);setCpp('');setFee('');setService('property');setRegisterMessage('');setMessage('Nouveau dossier')}
+ function reset(){fillIdentity('');setId('');setClientId('');setEmail('');setTitles([emptyTitle()]);setStep(0);setCpp('');setFee('');setService(null);setRegisterMessage('');setMessage('')}
  async function save(){
   if(!supabase||(!clientId&&!id)||busy)return
   setBusy(true);setMessage('')
@@ -72,7 +75,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
   }catch{setMessage('Échec de la sauvegarde. Réessayez.')}finally{setBusy(false)}
  }
  async function recordService(){
-  if(!supabase||busy||scanBusy||saving.current)return
+  if(!supabase||!selectedService||busy||scanBusy||saving.current)return
   const code=normalizeCpp(cpp)
   const telephone=normalizePhone(phone)
   const completeTitles=titles.filter(t=>t.office||t.index||t.number.trim()||t.special)
@@ -110,7 +113,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
    reset()
    setRevision(value=>value+1)
    setMessage('')
-   setRegisterMessage('Dossier enregistré. Le formulaire est prêt pour le client suivant.')
+   setRegisterMessage('Dossier enregistré. Choisissez le service du client suivant.')
    requestAnimationFrame(()=>serviceInput.current?.focus())
   }catch{
    setRegisterMessage('Enregistrement indisponible. Les informations saisies sont conservées.')
@@ -140,26 +143,59 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
 
  }
  const change=(i:number,key:keyof Title,value:string)=>setTitles(old=>old.map((t,j)=>i===j?{...t,[key]:value}:t))
- return <section className="space-y-5">
- <h1 className="text-2xl font-bold text-forest">Assistant ANCFCC — parcours guidé</h1>
- <p className="rounded-xl bg-amber-50 p-4 text-sm">Saisissez les noms en français ou scannez la CIN, puis vérifiez les champs et renseignez les titres. Le favori remplit le formulaire dans votre navigateur.</p>
- <div className="space-y-3 rounded-2xl bg-white p-5">
- <p role="status" aria-live="polite">{registerMessage}</p>
- <label>Service demandé<select ref={serviceInput} className="input" disabled={busy||scanBusy} value={service} onChange={e=>{const next=e.target.value as AncfccService;setService(next);setTitles(old=>old.map(title=>normalizeTitle(title,next))) }}>
- {serviceOptions.map(option=><option key={option} value={option}>{services[option].label} · {amount(services[option].fee)} ANCFCC</option>)}
- </select></label>
- <button disabled={busy||scanBusy} onClick={reset} className="rounded-lg border p-2">Nouveau dossier</button>
- <label>Dossiers enregistrés<select disabled={busy||scanBusy} className="input" value={id} onChange={e=>{const d=saved.find(x=>x.id===e.target.value);if(d)openCase(d);else reset()}}><option value="">Nouveau dossier</option>{saved.map(d=><option key={d.id} value={d.id}>{d.last_fr||clients.find(c=>c.id===d.client_id)?.lastName||'Client'} · {d.titles.map(t=>t.number+'/'+t.index).join(', ')} · {new Date(d.updated_at).toLocaleDateString()}</option>)}</select></label>
+ return <section className="guided-shell">
+ <header className="guided-hero">
+  <div className="guided-hero-mark" aria-hidden="true"><Landmark size={26} strokeWidth={1.5}/></div>
+  <div className="relative">
+   <h1>Assistant ANCFCC</h1>
+   <p>Préparez une demande et enregistrez son code CPP.</p>
+  </div>
+ </header>
+ <section aria-labelledby="guided-services" className="space-y-3">
+  <div className="guided-toolbar">
+   <h2 id="guided-services">Choisir un service</h2>
+   <label className="guided-drafts"><FolderOpen size={17} aria-hidden="true"/>
+    <select aria-label="Ouvrir un brouillon" disabled={busy||scanBusy} value={id} onChange={e=>{const d=saved.find(x=>x.id===e.target.value);if(d)openCase(d);else reset()}}>
+     <option value="">Ouvrir un brouillon</option>
+     {saved.map(d=><option key={d.id} value={d.id}>{d.last_fr||clients.find(c=>c.id===d.client_id)?.lastName||'Client'} · {new Date(d.updated_at).toLocaleDateString('fr-MA')}</option>)}
+    </select>
+   </label>
+  </div>
+  <div className="guided-services" aria-label="Service demandé">
+   {serviceOptions.map((option,index)=>{
+    const Icon=serviceIcons[option]
+    return <button key={option} ref={index===0?serviceInput:undefined} type="button" className="guided-service"
+     disabled={busy||scanBusy} aria-pressed={selectedService===option} aria-controls={selectedService?'guided-form':undefined}
+     onClick={()=>{setService(option);setTitles(old=>old.map(title=>normalizeTitle(title,option)))}}>
+     <span className="guided-service-icon"><Icon size={23} strokeWidth={1.7}/></span>
+     <span className="guided-service-copy">
+      <strong>{services[option].label}</strong>
+      <span>{amount(services[option].fee)} <span aria-hidden="true">·</span> Tarif ANCFCC</span>
+     </span>
+     <ArrowRight className="guided-service-arrow" size={18} aria-hidden="true"/>
+    </button>
+   })}
+  </div>
+ </section>
+ {registerMessage.startsWith('Dossier enregistré')&&<p role="status" className="guided-success">{registerMessage}</p>}
+ {message&&!selectedService&&<p role="status">{message}</p>}
+ {selectedService&&<div id="guided-form" className="guided-form">
+  <div className="guided-form-title">
+   <h2>{services[service].label}</h2>
+   <button type="button" disabled={busy||scanBusy} onClick={reset} className="guided-button guided-button-secondary"><Plus size={17}/> Nouveau dossier</button>
+  </div>
+  <div className="guided-panel space-y-4">
+   <h3 className="guided-panel-heading"><IdCard size={20}/> Informations du client</h3>
  <label>Client<select className="input" value={clientId} disabled={scanBusy||busy} onChange={e=>{setId('');setClientId(e.target.value);fillIdentity(e.target.value);setEmail('');setTitles([emptyTitle()]);setCpp('');setFee('');setRegisterMessage('');setStep(0)}}><option value="">Choisir un client</option>{clients.map(c=><option key={c.id} value={c.id}>{c.firstName} {c.lastName}</option>)}</select></label>
  <IdentityEntry key={entryKey} value={identity} update={setIdentity} busy={busy||scanBusy} onScan={setScanBusy}/>
- <label>Téléphone du client<input className="input" type="tel" autoComplete="tel" disabled={busy} value={phone} onChange={e=>setPhone(e.target.value)}/></label>
- <label>Email<input className="input" type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
+ <div className="grid gap-4 sm:grid-cols-2"><label>Téléphone du client<input className="input" type="tel" autoComplete="tel" disabled={busy} value={phone} onChange={e=>setPhone(e.target.value)}/></label>
+ <label>Email<input className="input" type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label></div>
  </div>
- <div className="space-y-4 rounded-2xl bg-white p-5"><h2 className="font-bold">Titres fonciers</h2>
+ <div className="guided-panel space-y-4"><h3 className="guided-panel-heading"><Layers3 size={20}/> Titres fonciers</h3>
  {titles.map((t,i)=>{
  const indices=Object.hasOwn(officeIndices,t.office)?officeIndices[t.office]:[]
  const specials=Object.hasOwn(officeSpecialIndices,t.office)?officeSpecialIndices[t.office]:[]
- return <div key={i} className="grid gap-2 rounded-xl border p-3 sm:grid-cols-2">
+ return <div key={i} className="guided-title-row grid gap-4 sm:grid-cols-2">
  <label>Conservation foncière<select className="input" value={t.office} onChange={e=>{const office=e.target.value;setTitles(old=>old.map((row,j)=>j===i?{...row,office,index:'',special:''}:row))}}>
    <option value="">Choisir une conservation</option>
    {t.office&&!Object.hasOwn(officeIndices,t.office)&&<option value={t.office}>{t.office} (valeur enregistrée)</option>}
@@ -172,18 +208,20 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
    {indices.map(value=><option key={value}>{value}</option>)}
  </select></label>
  <label>Indice spécial<select className="input" disabled={!t.office} value={t.special} onChange={e=>change(i,'special',e.target.value)}><option value="">Aucun</option>{t.special&&!specials.includes(t.special)&&<option value={t.special}>{t.special} (valeur enregistrée)</option>}{specials.map(value=><option key={value}>{value}</option>)}</select></label>
- {titles.length>1&&<button type="button" onClick={()=>setTitles(old=>old.filter((_,j)=>j!==i))}>Retirer ce titre</button>}
+ {titles.length>1&&<button type="button" className="guided-delete" onClick={()=>setTitles(old=>old.filter((_,j)=>j!==i))}><Trash2 size={15}/> Retirer ce titre</button>}
  </div>})}
- <button className="rounded-lg border p-3" onClick={()=>setTitles(old=>[...old,{...emptyTitle(),office:old[0]?.office||''}])}>+ Ajouter un titre</button>
+ <button type="button" className="guided-button guided-button-secondary" onClick={()=>setTitles(old=>[...old,{...emptyTitle(),office:old[0]?.office||''}])}><Plus size={17}/> Ajouter un titre</button>
  <TitlePaste service={service} titles={titles} setTitles={setTitles}/>
  {duplicateKeys.length>0&&<p role="alert" className="font-medium text-red-700">
   Déjà enregistré aujourd’hui : {titles.filter(t=>duplicateKeys.includes(titleKey(t))).map(t=>[t.office,t.number,t.index,t.special].filter(Boolean).join(' / ')).join(', ')}.
  </p>}
  {duplicateKeys.length===0&&<PortalLaunch service={service} draft={{fields:{TextBoxNom:identity.last,TextBoxPrenom:identity.first,TextBoxIdentifiant:identity.cin,TextBoxNomAr:lastAr,TextBoxPrenomAr:firstAr,TextBoxAdresse:address,TextBoxEmail:email},titles}}/>}
- {duplicateKeys.length===0&&<a href={officialUrl(service)} target="_blank" rel="noopener noreferrer" className="underline">Ouvrir le formulaire officiel — {services[service].label}</a>}
+ {duplicateKeys.length===0&&<a href={officialUrl(service)} target="_blank" rel="noopener noreferrer" className="guided-inline-link">Ouvrir le portail en saisie manuelle</a>}
  </div>
- <div className="space-y-3 rounded-2xl bg-white p-5"><h2 className="font-bold">Suivi des étapes sur le portail</h2>
- {steps.map((s,i)=><label key={s} className="flex items-center gap-3"><input type="checkbox" checked={i<step} disabled={i>step} onChange={()=>setStep(i<step?i:i+1)}/>{s}</label>)}
+ <div className="guided-panel space-y-4"><h3 className="guided-panel-heading"><Ticket size={20}/> Enregistrer le dossier et le CPP</h3>
+ <details className="guided-checklist"><summary>Suivi des étapes sur le portail <ArrowDown size={15}/></summary>
+  <div className="grid gap-2 pt-3 sm:grid-cols-2">{steps.map((s,i)=><label key={s} className="guided-check"><input type="checkbox" checked={i<step} disabled={i>step} onChange={()=>setStep(i<step?i:i+1)}/>{s}</label>)}</div>
+ </details>
  <form className="space-y-3" onSubmit={e=>{e.preventDefault();void recordService()}}>
  <label>Code de suivi CPP<input className="input" value={cpp} disabled={busy} maxLength={100} onChange={e=>setCpp(e.target.value)} onPaste={e=>{
   const code=normalizeCpp(e.clipboardData.getData('text'))
@@ -195,14 +233,15 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  {cpp.trim()&&<label>Combien avez-vous demandé au client en frais de service (DH) ?
  <input ref={feeInput} className="input" type="text" inputMode="decimal" maxLength={11} disabled={busy} value={fee} onChange={e=>setFee(e.target.value)} required/>
  </label>}
- <button disabled={busy||scanBusy||!cpp.trim()||duplicateKeys.length>0} className="w-full rounded-xl bg-forest p-3 text-white disabled:opacity-50">{busy?'Enregistrement…':'Enregistrer et ouvrir un nouveau formulaire'}</button>
- {registerMessage&&!registerMessage.startsWith('Dossier enregistré')&&<p role="alert">{registerMessage}</p>}
+ <button disabled={busy||scanBusy||!cpp.trim()||duplicateKeys.length>0} className="guided-button guided-button-primary">{busy?'Enregistrement…':'Enregistrer le dossier'} <ArrowRight size={16}/></button>
+ {registerMessage&&!registerMessage.startsWith('Dossier enregistré')&&<p className="text-sm text-red-700" role="alert">{registerMessage}</p>}
  </form>
- <a href="https://www.ancfcc.gov.ma/" target="_blank" rel="noopener noreferrer" className="block text-forest underline">Portail officiel — rubrique Suivre</a>
- <button disabled={busy||scanBusy||(!clientId&&!id)} onClick={save} className="w-full rounded-xl bg-forest p-3 text-white disabled:opacity-50">{busy?'Enregistrement…':'Enregistrer le brouillon'}</button>
- {id&&<button type="button" disabled={busy||scanBusy} className="text-red-700 underline" onClick={()=>void removeDraft()}>Supprimer le brouillon</button>}
+ <a href="https://www.ancfcc.gov.ma/" target="_blank" rel="noopener noreferrer" className="guided-inline-link">Portail officiel · Suivre un dossier</a>
+ <div className="guided-draft-actions"><button disabled={busy||scanBusy||(!clientId&&!id)} onClick={save} className="guided-button guided-button-secondary">{busy?'Enregistrement…':'Enregistrer le brouillon'}</button>
+ {id&&<button type="button" disabled={busy||scanBusy} className="guided-delete" onClick={()=>void removeDraft()}><Trash2 size={15}/> Supprimer le brouillon</button>}</div>
  <p role="status">{message}</p>
  </div>
  <ServiceRegister revision={revision}/>
+ </div>}
  </section>
 }

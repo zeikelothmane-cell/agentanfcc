@@ -1,3 +1,4 @@
+import { ExternalLink } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { normalizeTitle, officeOptions } from './conservations'
 import { duplicateTitle } from './titleImport'
@@ -78,7 +79,7 @@ export default function PortalLaunch({ draft, service }: { draft: Draft; service
         catch { setShowCode(embeddedFavourite) }
       }}>Copier le favori de secours</button>
     </details>
-    <button type="button" className="w-full rounded-xl bg-forest p-3 text-white" onClick={start}>Ouvrir et préremplir le formulaire officiel</button>
+    <button type="button" className="guided-button guided-button-primary" onClick={start}>Ouvrir et préremplir le formulaire officiel <ExternalLink size={16}/></button>
     <p className="text-sm">Dans le nouvel onglet, activez le favori. Saisissez le CAPTCHA puis acceptez les mentions légales pour continuer sur le portail.</p>
     <p role="status">{notice}</p>
   </div>
