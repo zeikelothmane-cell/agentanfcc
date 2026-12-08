@@ -1,7 +1,7 @@
 // Common Moroccan spellings take precedence over the phonetic approximation.
 const known: Record<string,string> = {
   mohamed:'محمد', mohammed:'محمد', muhammad:'محمد', ahmed:'أحمد', ahmad:'أحمد',
-  othmane:'عثمان', othman:'عثمان', ousmane:'عثمان', youssef:'يوسف', youcef:'يوسف',
+  othmane:'عثمان', othman:'عثمان', ousmane:'عثمان', osman:'عثمان', youssef:'يوسف', yousef:'يوسف', youcef:'يوسف', yussef:'يوسف',
   amine:'أمين', amin:'أمين', amina:'أمينة', amineh:'أمينة', ali:'علي', omar:'عمر',
   said:'سعيد', saida:'سعيدة', souad:'سعاد', fatima:'فاطمة', zahra:'زهراء',
   zahrae:'زهراء', zohra:'زهرة', aicha:'عائشة', khadija:'خديجة', meriem:'مريم',
@@ -15,7 +15,18 @@ const known: Record<string,string> = {
   nour:'نور', noura:'نورة', habiba:'حبيبة', salim:'سليم', salih:'صالح',
   abdelaziz:'عبد العزيز', abdelilah:'عبد الإله', abdelhak:'عبد الحق',
   abdelkarim:'عبد الكريم', abderrahmane:'عبد الرحمن', abdellah:'عبد الله',
-  abdallah:'عبد الله', abdelali:'عبد العالي', abdellatif:'عبد اللطيف',
+  abdallah:'عبد الله', abdelali:'عبد العالي', abdellatif:'عبد اللطيف', abd:'عبد',
+  abdessamad:'عبد الصمد', abdessalam:'عبد السلام', abdelwahab:'عبد الوهاب',
+  abdelfattah:'عبد الفتاح', abdelfetah:'عبد الفتاح', abdelghani:'عبد الغني',
+  nourdine:'نور الدين', noureddine:'نور الدين', noureddin:'نور الدين', nouredine:'نور الدين',
+  badreddine:'بدر الدين', salahdine:'صلاح الدين', salaheddine:'صلاح الدين',
+  karim:'كريم', nabil:'نبيل', kamal:'كمال', samir:'سمير', sofiane:'سفيان',
+  soufiane:'سفيان', zakaria:'زكريا', zakariya:'زكريا', mustapha:'مصطفى',
+  mostafa:'مصطفى', mustafa:'مصطفى', mounir:'منير', mounia:'منية',
+  latifa:'لطيفة', asmae:'أسماء', asmaa:'أسماء', asma:'أسماء',
+  ikram:'إكرام', ikrame:'إكرام', wissal:'وصال', widad:'وداد', amal:'أمل',
+  hajar:'هاجر', soukaina:'سكينة', soukayna:'سكينة', sakina:'سكينة',
+  kawtar:'كوثر', kaoutar:'كوثر', kaoutare:'كوثر', manal:'منال', manale:'منال',
   el:'ال', al:'ال', ben:'بن', ibn:'ابن', ait:'آيت', oulad:'أولاد', moulay:'مولاي',
   alaoui:'علوي', aloui:'علوي', amrani:'عمراني', mansouri:'منصوري',
   idrissi:'إدريسي', fassi:'فاسي', alami:'علمي', bennani:'بناني', tahiri:'طاهري',
@@ -44,5 +55,14 @@ function spell(word:string):string {
 export function suggestArabic(name:string):string {
   const normalized=name.trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
   if (!normalized || !/^[a-z379 '’-]+$/.test(normalized)) return ''
-  return normalized.split(/[\s'’-]+/).filter(Boolean).map(spell).join(' ').replace(/(^| )ال (?=\S)/g,'$1ال')
+  const words=normalized.split(/[\s'’-]+/).filter(Boolean)
+  const parts:string[]=[]
+  for(let i=0;i<words.length;){
+    // Join only established compound names, not arbitrary neighbouring words.
+    let span=Math.min(3,words.length-i)
+    while(span>1&&!Object.hasOwn(known,words.slice(i,i+span).join('')))span--
+    parts.push(spell(words.slice(i,i+span).join('')))
+    i+=span
+  }
+  return parts.join(' ').replace(/(^| )ال (?=\S)/g,'$1ال')
 }
