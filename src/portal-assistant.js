@@ -41,7 +41,10 @@
   const key = title => canon(title.office) + ':' + [title.number.replace(/^0+(?=\d)/, ''), canon(title.index), canon(title.special)].join('/')
   const rows = () => Array.from(document.querySelectorAll('#documentTable tbody tr')).filter(row => row.cells.length >= 2 && row.cells[0].textContent.trim())
   const rowKey = row => {
-    const match = row.cells[0].textContent.trim().match(/^(\d+)\s*\/\s*([\p{L}\p{N}]+)(?:\s*\/ ?\s*|\s+)?(.*?)$/u)
+    const reference = row.cells[0].textContent.trim()
+    // Cadastral forms prefix land titles with T and requisitions with R.
+    const title = cadastral ? reference.replace(/^T\s*(?=\d)/i, '') : reference
+    const match = title.match(/^(\d+)\s*\/\s*([\p{L}\p{N}]+)(?:\s*\/ ?\s*|\s+)?(.*?)$/u)
     if (!match) throw new Error('Format du titre non reconnu sur le portail. Vérifiez la ligne avant de continuer.')
     return key({office:row.cells[1].textContent,number:match[1],index:match[2],special:match[3]})
   }
