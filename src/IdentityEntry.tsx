@@ -1,5 +1,5 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { mergeScan } from './identity'
+import { fieldsFromScanSide, mergeScan } from './identity'
 import { recognizeCard } from './cinOcr'
 import type {IdentityFields} from './identity'
 import CardCapture from './CardCapture'
@@ -29,15 +29,13 @@ export default function IdentityEntry({value,update,busy,onScan}:Props){
       setNotice(label+' : lecture en cours…')
       try{
         const result=await recognizeCard(canvas,side,'auto',message=>setNotice(label+' : '+message))
-        const permitted=side==='front'?(['last','first','lastAr','firstAr','cin'] as const):(['address'] as const)
-        for(const key of permitted)if(result.fields[key])fields[key]=result.fields[key]
+        Object.assign(fields,fieldsFromScanSide(side,result.fields))
       }catch{failures++}
     }
     const keys=Object.keys(fields).filter(k=>!edited.current.has(k))
-    if(Object.keys(fields).length){
-      update(old=>mergeScan(old,fields,edited.current))
-      setReadFields(old=>[...new Set([...old,...keys])])
-    }
+    // OCR never substitutes guessed Arabic, even when both photos were unreadable.
+    update(old=>mergeScan(old,fields,edited.current))
+    setReadFields(keys)
     setNotice(keys.length?keys.length+' champ(s) rempli(s). Vérifiez les valeurs et complétez les champs manquants.'
       :failures?'Lecture impossible. Réessayez avec des photos nettes ou complétez le formulaire au clavier.'
       :'Aucune nouvelle valeur à remplir. Vous pouvez refaire le scan ou compléter le formulaire au clavier.')
