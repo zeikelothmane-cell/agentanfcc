@@ -3,7 +3,7 @@ import { AlertCircle, ArrowRight, ArrowUpRight, FileText, LayoutDashboard, Menu,
 import IdentityEntry, { emptyIdentity, arabicValues, type Identity } from './IdentityEntry'
 import GuidedRequest from './GuidedRequest'
 import ServiceRegister from './ServiceRegister'
-import { StudioBrand, StudioVisual } from './StudioVisual'
+import { StudioBrand } from './StudioVisual'
 import { api } from './api'
 import type { Client } from './types'
 
@@ -49,7 +49,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
-  return <div className="studio-app">
+  return <div className="studio-app softly-grain">
     <header className="studio-top">
       <div className="studio-top-inner">
         <StudioBrand/>
@@ -68,7 +68,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
         {section==='dashboard' && <>
           <section className="studio-hero">
             <div className="studio-hero-content">
-              <h1>Les dossiers fonciers,<br/>à portée de main.</h1>
+              <h1>Vos dossiers ANCFCC,<br/><em>en toute simplicité.</em></h1>
               <p>Préparez une demande, enregistrez le CPP et retrouvez vos dossiers à tout moment.</p>
             </div>
             <div className="studio-hero-actions">
@@ -81,7 +81,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
             </div>
           </section>
           <section className="studio-feature" aria-label="Accès rapides">
-            <StudioVisual/>
+
             <div className="studio-feature-links">
               <button type="button" onClick={()=>navigate('guided')}><ShieldCheck size={22}/><span>Assistant ANCFCC</span><ArrowUpRight size={19}/></button>
               <button type="button" onClick={()=>navigate('clients')}><Users size={22}/><span>Clients <small>{clients.length} {clients.length===1?'fiche':'fiches'}</small></span><ArrowUpRight size={19}/></button>

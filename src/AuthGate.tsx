@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { supabase } from './session'
-import { StudioBrand, StudioVisual } from './StudioVisual'
+import SoftlyLanding from './SoftlyLanding'
 import type { Session } from '@supabase/supabase-js'
 
 export default function AuthGate({children}: {children: (onSignOut: () => void) => ReactNode}) {
@@ -40,31 +40,16 @@ export default function AuthGate({children}: {children: (onSignOut: () => void) 
     }
   }
 
-  return <div className="studio-login">
-    <header className="studio-login-bar">
-      <StudioBrand/>
-      <a className="studio-button studio-button-dark" href="#connexion">Accéder à l’agent <ArrowUpRight size={16} aria-hidden="true"/></a>
-    </header>
-    <main className="studio-login-main">
-      <section className="studio-hero studio-section-enter">
-        <div className="studio-hero-content">
-          <h1>Vos demandes ANCFCC,<br/>en un seul espace.</h1>
-          <p>Préparez vos dossiers et suivez vos demandes par code CPP.</p>
-        </div>
-      </section>
-      <section className="studio-login-art studio-section-enter" id="connexion" aria-labelledby="login-title">
-        <StudioVisual/>
-        <form className="studio-login-form" onSubmit={signIn}>
-          <h2 id="login-title">Connexion</h2>
-          <label>Email<input className="input" type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
-          <label>Mot de passe<input className="input" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
-          {error && <p className="text-red-700" role="alert">{error}</p>}
-          <button type="submit" disabled={busy} className="studio-action studio-action-dark">
-            <span>{busy?'Connexion…':'Se connecter'}</span>
-            <span className="studio-action-arrow"><ArrowUpRight size={18} aria-hidden="true"/></span>
-          </button>
-        </form>
-      </section>
-    </main>
-  </div>
+  return <SoftlyLanding>
+    <form className="softly-login-form" onSubmit={signIn}>
+      <span className="softly-lock-mark" aria-hidden="true"/>
+      <h2 id="login-title">Connectez-vous à votre espace</h2>
+      <label>Email<input className="input" type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
+      <label>Mot de passe<input className="input" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+      {error && <p className="text-red-700" role="alert">{error}</p>}
+      <button type="submit" disabled={busy} className="softly-button softly-dark">
+        {busy?'Connexion…':'Se connecter'} <ArrowUpRight size={18} aria-hidden="true"/>
+      </button>
+    </form>
+  </SoftlyLanding>
 }
