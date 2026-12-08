@@ -1,10 +1,10 @@
 import {useRef,useState} from 'react'
-import {deliveryMessage,isPdf,whatsappDraft,whatsappNumber} from './customerDelivery'
-import {services,type AncfccService} from './ancfccServices'
+import {deliveryMessage,isPdf,whatsappDraft,whatsappNumber,type DeliveryService} from './customerDelivery'
+import {services} from './ancfccServices'
 import GuidedDialog from './GuidedDialog'
 
 export default function WhatsAppDelivery({name,phone,service,onClose,onConfirmSent,sent}:{
- name:string;phone:string;service:AncfccService;onClose:()=>void;onConfirmSent:()=>Promise<boolean>;sent:boolean
+ name:string;phone:string;service:DeliveryService;onClose:()=>void;onConfirmSent:()=>Promise<boolean>;sent:boolean
 }){
  const [pdf,setPdf]=useState<File|null>(null)
  const [message,setMessage]=useState(()=>deliveryMessage(service))
@@ -43,7 +43,7 @@ export default function WhatsAppDelivery({name,phone,service,onClose,onConfirmSe
   finally{setBusy(false)}
  }
  return <GuidedDialog title="Préparer la remise WhatsApp" onCancel={onClose}>
-  <p><strong>{name}</strong> · {services[service].label}<br/>Numéro du dossier : <strong dir="ltr">{number?'+'+number:phone||'non renseigné'}</strong></p>
+  <p><strong>{name}</strong> · {service==='commercial_register'?'Extrait du registre du commerce':services[service].label}<br/>Numéro du dossier : <strong dir="ltr">{number?'+'+number:phone||'non renseigné'}</strong></p>
   {!number&&<p role="alert">Corrigez le numéro dans le dossier avant de partager.</p>}
   <label>Message à envoyer<textarea className="input" rows={4} maxLength={900} value={message} onChange={e=>{setMessage(e.target.value);setAck(false)}}/></label>
   <label>PDF du dossier (depuis Fichiers / Téléchargements)<input className="input" type="file" accept=".pdf,application/pdf" onChange={e=>{void choose(e.target.files?.[0]??null)}}/></label>

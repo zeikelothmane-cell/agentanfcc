@@ -3,6 +3,7 @@ import { AlertCircle, ArrowRight, ArrowUpRight, FileText, LayoutDashboard, Menu,
 import IdentityEntry, { emptyIdentity, arabicValues, type Identity } from './IdentityEntry'
 import GuidedRequest from './GuidedRequest'
 import ServiceRegister from './ServiceRegister'
+import CommercialRegister from './CommercialRegister'
 import { StudioBrand } from './StudioVisual'
 import { api } from './api'
 import GuidedDialog from './GuidedDialog'
@@ -16,6 +17,7 @@ const navigation = [
   { id: 'clients', label: 'Clients', icon: Users },
   { id: 'demands', label: 'Demandes', icon: FileText },
   { id: 'guided', label: 'Assistant ANCFCC', icon: ShieldCheck },
+  { id: 'commercial', label: 'Registre du commerce', icon: FileText },
   { id: 'finance', label: 'Finances', icon: WalletCards },
 ] as const
 
@@ -108,6 +110,7 @@ export default function App({ onSignOut, role }: { onSignOut: () => void; role: 
           <PageHeader title="Demandes" action="Nouvelle demande" onAction={()=>navigate('guided')}/>
           <ServiceRegister revision={0} mode="manage" defaultPeriod="all"/>
         </>}
+        {section==='commercial' && <CommercialRegister clients={clients}/>}
         {section==='guided' && <GuidedRequest clients={clients} showSummary={isAdmin} onClientSaved={client=>setClients(old=>[client,...old])}/>}
         {section==='finance' && isAdmin && <>
           <PageHeader title="Finances"/>
