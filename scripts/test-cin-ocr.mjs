@@ -43,7 +43,7 @@ try {
   ctx.direction='rtl';ctx.textAlign='right';ctx.fillText('العنوان: حي النور فاس',1485,526);ctx.direction='ltr';ctx.textAlign='left'
   ctx.fillText('IDMAR<<<<<<<<<<<<',80,720)
   const guidedBackPhoto=c.toDataURL('image/png')
-  const guidedBack=await recognizeCard(c,'back','auto',()=>{},{framed:true,frontModel:guided.model})
+  const guidedBack=await recognizeCard(c,'back','auto',()=>{},{framed:true})
   return {front:front.fields,back:back.fields,frontPhoto,backPhoto,guided:guided.fields,guidedBack:guidedBack.fields,guidedFrontPhoto,guidedBackPhoto}
  })
  console.log(JSON.stringify({front:result.front,back:result.back}))
@@ -63,26 +63,20 @@ try {
  assert.doesNotMatch(result.guidedBack.address,/87654321|MAR/)
  await page.goto('http://127.0.0.1:5198/ocr-ui-test.html')
  const scanner=page.getByRole('dialog',{name:'Scanner la carte d’identité'})
- const next=scanner.getByRole('button',{name:'Passer au verso',exact:true})
- const accept=scanner.getByRole('button',{name:'Remplir le formulaire',exact:true})
- const canReadFront=scanner.getByRole('region',{name:'Données lues au recto'})
- const canReadBack=scanner.getByRole('region',{name:'Données lues au verso'})
- const retake=scanner.getByRole('button',{name:'Relire cette face',exact:true})
  const name=page.getByRole('textbox',{name:/Nom en français/})
  await page.evaluate(async ({guidedFrontPhoto,guidedBackPhoto})=>{
   const {cardFrame}=await import('/src/captureQuality.ts')
   const photos=await Promise.all([guidedFrontPhoto,guidedBackPhoto].map(async url=>{const img=new Image();img.src=url;await img.decode();return img}))
   window.testCameraStreams=[]
   window.testFace=0
-  window.testClipped=true
   navigator.mediaDevices.getUserMedia=async()=>{
-   const img=photos[window.testFace]
    const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920
    const context=canvas.getContext('2d')
    const viewHeight=canvas.width/1.586;const box=cardFrame(canvas.width,viewHeight)
    function paint(){
+    const img=photos[window.testFace]
     context.fillStyle='#383838';context.fillRect(0,0,canvas.width,canvas.height)
-    const shift=window.testFace===0?canvas.width*(window.testClipped ? .105 : .027):0
+    const shift=window.testFace===0?canvas.width*.027:0
     context.drawImage(img,box.x*canvas.width+shift,(canvas.height-viewHeight)/2+box.y*viewHeight,box.w*canvas.width,box.h*viewHeight)
    }
    paint()
@@ -95,29 +89,19 @@ try {
  await page.getByRole('button',{name:'Scanner la CIN',exact:true}).click()
  await scanner.waitFor({timeout:10000})
  assert.equal(Math.round((await scanner.boundingBox()).width),390)
- assert.equal(await scanner.getByRole('button',{name:'Prendre la photo manuellement'}).count(),0)
- await scanner.getByRole('status').filter({hasText:'Placez les quatre bords'}).waitFor()
- await page.waitForTimeout(1400)
- assert.equal(await canReadFront.count(),0)
- assert.equal(await scanner.locator('video').count(),1)
- await page.evaluate(()=>{window.testClipped=false})
- await canReadFront.waitFor({timeout:45000})
- assert.match(await canReadFront.innerText(),/AMINE/)
- assert.match(await canReadFront.innerText(),/مثال/)
+ const recto=scanner.getByRole('button',{name:'Photographier le recto'})
+ const verso=scanner.getByRole('button',{name:'Photographier le verso'})
+ await recto.click()
+ await verso.waitFor()
  assert.equal(await name.inputValue(),'ANCIEN')
- if(process.env.CIN_TEST_SCREENSHOT)await page.screenshot({path:process.env.CIN_TEST_SCREENSHOT})
- await retake.click()
- await canReadFront.waitFor({timeout:45000})
- assert.equal(await name.inputValue(),'ANCIEN')
+ assert.equal(await scanner.getByText('Lecture automatique en cours…').count(),0)
  await page.evaluate(()=>{window.testFace=1})
- await next.click()
- await scanner.getByText('Verso de la carte d’identité',{exact:true}).waitFor({timeout:10000})
- await canReadBack.waitFor({timeout:45000})
- assert.match(await canReadBack.innerText(),/حي النور فاس/)
- assert.equal(await name.inputValue(),'ANCIEN')
- await accept.click()
+ await page.waitForTimeout(240)
+ const started=Date.now()
+ await verso.click()
  await scanner.waitFor({state:'hidden',timeout:10000})
  await page.waitForFunction(()=>document.querySelector('[role=status]')?.textContent.includes('champ(s) rempli(s)'),{},{timeout:90000})
+ console.log('Lecture après le deuxième déclenchement : '+(Date.now()-started)+' ms')
  assert.equal(await name.inputValue(),'EXEMPLE')
  assert.equal(await page.getByRole('textbox',{name:/Prénom en français/}).inputValue(),'AMINE')
  assert.equal(await page.getByRole('textbox',{name:/Nom en arabe/}).inputValue(),'مثال')
@@ -131,10 +115,10 @@ try {
  await scanner.getByRole('alert').filter({hasText:'Caméra indisponible'}).waitFor()
  const path={mimeType:'image/png'}
  await scanner.getByLabel('Choisir le recto').setInputFiles({...path,name:'recto-test.png',buffer:Buffer.from(result.frontPhoto.split(',')[1],'base64')})
- await next.click()
+ await scanner.getByRole('alert').filter({hasText:'Caméra indisponible'}).waitFor()
  await scanner.getByLabel('Choisir le verso').setInputFiles({...path,name:'verso-test.png',buffer:Buffer.from(result.backPhoto.split(',')[1],'base64')})
- await accept.click()
+ await scanner.waitFor({state:'hidden',timeout:45000})
  await page.waitForFunction(()=>document.querySelector('[role=status]')?.textContent.includes('champ(s) rempli(s)'),{},{timeout:90000})
  assert.equal(await name.inputValue(),'CORRECTION')
- console.log('PASS: pas de capture si le bord droit est coupé, lecture sans déclencheur, régions de résultats par face, ordre CNIE, adresse isolée, champs écrits après revue, reprise et galerie')
+ console.log('PASS: deux déclenchements sans écran intermédiaire, six champs aux bons emplacements, galerie et correction manuelle préservée')
 } finally {await browser?.close();server.kill();unlinkSync(fixture)}

@@ -4,15 +4,12 @@ import type {Frame} from './captureQuality'
 
 export type ScanTarget='auto'|keyof IdentityFields
 export type ScanStage='front-fr'|'front-ar'|'front-cin'|'back-address'
-type ScanOptions={framed?:boolean; frontModel?:boolean; signal?:AbortSignal}
-const nameRows=[
-  [{y:.195,h:.125},{y:.209,h:.113}],
-  [{y:.316,h:.131},{y:.306,h:.105}],
-] as const
+type ScanOptions={framed?:boolean; signal?:AbortSignal}
+const nameRows=[{y:.195,h:.125},{y:.316,h:.131}] as const
 export const printedZones:Record<ScanStage,Frame>={
  'front-fr':{x:.337,y:.195,w:.285,h:.252},
  'front-ar':{x:.645,y:.195,w:.355,h:.252},
- 'front-cin':{x:.057,y:.88,w:.245,h:.089},
+ 'front-cin':{x:.055,y:.867,w:.265,h:.113},
  'back-address':{x:.026,y:.434,w:.945,h:.166},
 }
 
@@ -85,80 +82,82 @@ export async function recognizeCard(image:HTMLCanvasElement,side:'front'|'back',
       const data=await read(image)
       const clean=target==='address'?cleanPrintedAddress(data.text):target==='cin'?data.text.trim().replace(/\s/g,''):cleanPrintedName(data.text,lang==='ara'?'ara':'fra')
       if(data.confidence>=50&&clean&&(target!=='cin'||/^[A-Z]{1,2}\d{4,8}$/.test(clean)))fields[target]=clean
-    }else if(side==='front'){
-      step('front-fr','Recto : lecture du prénom et du nom en français')
-      await language('fra',PSM.SPARSE_TEXT)
-      const latin=await read(image,true)
-      step('front-ar','Recto : lecture des deux lignes en arabe')
-      await language('ara',PSM.SPARSE_TEXT)
-      const arabic=await read(image,true)
-      model=looksLikeCnieFront(latin.text+'\n'+arabic.text)
-      const parsedLatin=readIdentity(latin.text,'front',model)
-      const parsedArabic=readIdentity(arabic.text,'front',model)
-      copy(parsedLatin,['cin'])
-      // The zones are only used with the Moroccan heading and a camera frame.
-      // A gallery image or an off-centre manual photo falls back to detected text.
-      if(model&&options.framed){
-        for(const [lang,phase,first,last] of [['ara','front-ar','firstAr','lastAr'],['fra','front-fr','first','last']] as const){
-          await language(lang,PSM.SINGLE_LINE)
-          for(const [idx,key] of [first,last].entries()){
-            step(phase,idx===0?'Recto : lecture ciblée du prénom':'Recto : lecture ciblée du nom')
-            let best:{value:string;confidence:number}|undefined
-            for(const row of nameRows[idx]){
-              const data=await read(cropped(image,{...printedZones[phase],...row},true),true,true)
-              const value=cleanPrintedName(data.text,lang)
-              if(!value||data.confidence<56)continue
-              if(!best||(value.length>best.value.length&&value.includes(best.value))||(!best.value.includes(value)&&data.confidence>best.confidence))
-                best={value,confidence:data.confidence}
-              if(best.confidence>=89)break
+    }else if(options.framed){
+      model=side==='front'
+      if(side==='front'){
+        // Pack only the required boxes into each OCR pass. Each line is mapped
+        // back by its position, so an unreadable first line never shifts the next one.
+        for(const [lang,phase,keys] of [
+          ['fra','front-fr',['first','last','cin']],
+          ['ara','front-ar',['firstAr','lastAr']],
+        ] as const){
+          step(phase,lang==='fra'?'Recto : prénom, nom et numéro de CIN':'Recto : prénom et nom en arabe')
+          await language(lang,lang==='ara'?PSM.SINGLE_LINE:PSM.SPARSE_TEXT)
+          const zones=[...nameRows.map(row=>({...printedZones[phase],...row})),...(lang==='fra'?[printedZones['front-cin']]:[])]
+          const crops=zones.map(z=>cropped(image,z,true))
+          if(lang==='ara'){
+            for(const [i,key] of keys.entries()){
+              const data=await read(crops[i],true,true)
+              const value=cleanPrintedName(data.text,'ara')
+              if(value&&data.confidence>=56)fields[key]=value
             }
-            const fallback=cleanPrintedName((lang==='ara'?parsedArabic:parsedLatin)[key],lang)
-            if(best){
-              // Prefer a complete reading over a matching fragment; never invent characters.
-              fields[key]=fallback&&fallback.includes(best.value)?fallback:best.value
-            }else if(lang==='fra'&&fallback){
-              fields[key]=fallback
+            continue
+          }
+          const sheet=document.createElement('canvas')
+          const strip=Math.max(...crops.map(c=>c.height))+44
+          sheet.width=Math.max(...crops.map(c=>c.width))+48;sheet.height=strip*crops.length
+          const ctx=sheet.getContext('2d')!
+          ctx.fillStyle='#fff';ctx.fillRect(0,0,sheet.width,sheet.height)
+          crops.forEach((crop,i)=>ctx.drawImage(crop,24,i*strip+22))
+          const {data}=await run(worker.recognize(sheet,{}, {text:true,blocks:true}))
+          const lines=data.blocks?.flatMap(b=>b.paragraphs.flatMap(p=>p.lines))||[]
+          const scores:Partial<Record<keyof IdentityFields,number>>={}
+          for(const line of lines){
+            const key=keys[Math.floor(((line.bbox.y0+line.bbox.y1)/2)/strip)]
+            if(!key||line.confidence<52||(scores[key]||0)>=line.confidence)continue
+            const name=key==='cin'?readIdentity(line.text).cin:cleanPrintedName(line.text,lang)
+            if(name){fields[key]=name;scores[key]=line.confidence}
+          }
+          // A single-line pass can recover small print missed by sparse mode.
+          if(keys.some(key=>!fields[key])){
+            await run(worker.setParameters({tessedit_pageseg_mode:PSM.SINGLE_LINE}))
+            for(const [i,key] of keys.entries()){
+              if(fields[key])continue
+              if(key==='cin')step('front-cin','Recto : numéro de CIN')
+              const line=await read(crops[i],true,true)
+              const value=key==='cin'?readIdentity(line.text).cin:cleanPrintedName(line.text,lang)
+              if(value&&line.confidence>=60)fields[key]=value
             }
           }
         }
-        if(!fields.cin){
-          step('front-cin','Recto : lecture du numéro de CIN')
-          await language('fra',PSM.SINGLE_LINE)
-          const data=await read(cropped(image,printedZones['front-cin'],true))
-          const value=readIdentity(data.text).cin
-          if(value&&data.confidence>=58)fields.cin=value
-        }
       }else{
-        copy(parsedLatin,['first','last'])
-        copy(parsedArabic,['firstAr','lastAr'])
-      }
-    }else{
-      step('back-address','Verso : recherche de la ligne d’adresse')
-      if(options.frontModel&&options.framed){
+        step('back-address','Verso : adresse (العنوان)')
         const area=cropped(image,printedZones['back-address'],true)
-        await language('ara',PSM.SINGLE_BLOCK)
-        const arabic=await read(area)
-        const printed=cleanPrintedAddress(arabic.text)
-        if(arabic.confidence>=56&&/[\u0621-\u064a]/.test(printed)&&printed.length>=6)fields.address=printed
-        if(!fields.address){
-          await language('fra',PSM.SINGLE_BLOCK)
-          const latin=await read(area)
-          const address=cleanPrintedAddress(latin.text)
-          if(latin.confidence>=60&&address.length>=6)fields.address=address
-        }
+        await language('ara+fra',PSM.SINGLE_BLOCK)
+        const data=await read(area)
+        const fromLabel=readIdentity(data.text,'back').address
+        const address=fromLabel||cleanPrintedAddress(data.text)
+        if(data.confidence>=54&&address.length>=6)fields.address=address
       }
+    }else if(side==='front'){
+      step('front-fr','Recto : prénom et nom en français')
+      await language('fra',PSM.SPARSE_TEXT)
+      const latin=await read(image,true)
+      step('front-ar','Recto : prénom et nom en arabe')
+      await language('ara',PSM.SPARSE_TEXT)
+      const arabic=await read(image,true)
+      model=looksLikeCnieFront(latin.text+'\n'+arabic.text)
+      copy(readIdentity(latin.text,'front',model),['first','last','cin'])
+      copy(readIdentity(arabic.text,'front',model),['firstAr','lastAr'])
+    }else{
+      step('back-address','Verso : recherche de l’adresse (العنوان)')
+      await language('ara+fra',PSM.SPARSE_TEXT)
+      const data=await read(image,true)
+      copy(readIdentity(data.text,'back'),['address'])
       if(!fields.address){
-        for(const lang of ['ara','fra']){
-          await language(lang,PSM.SPARSE_TEXT)
-          const data=await read(image,true)
-          copy(readIdentity(data.text,'back'),['address'])
-          if(fields.address)break
-        }
-      }
-      if(!fields.address){
-        await language('ara+fra',PSM.AUTO)
-        const data=await read(image)
-        if(data.confidence>=48)copy(readIdentity(data.text,'back'),['address'])
+        await run(worker.setParameters({tessedit_pageseg_mode:PSM.AUTO}))
+        const full=await read(image)
+        if(full.confidence>=48)copy(readIdentity(full.text,'back'),['address'])
       }
     }
     return {fields,raw:texts.join('\n\n'),model}
