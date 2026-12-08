@@ -4,6 +4,7 @@ import IdentityEntry, { emptyIdentity, arabicValues, type Identity } from './Ide
 import GuidedRequest from './GuidedRequest'
 import ServiceRegister from './ServiceRegister'
 import CommercialRegister from './CommercialRegister'
+import {justiceRC} from './commercialRegister'
 import { StudioBrand } from './StudioVisual'
 import { api } from './api'
 import GuidedDialog from './GuidedDialog'
@@ -22,10 +23,11 @@ const navigation = [
 ] as const
 
 export default function App({ onSignOut, role }: { onSignOut: () => void; role: AccountRole }) {
-  const [section, setSection] = useState<typeof navigation[number]['id']>('dashboard')
+  const [section, setSection] = useState<Exclude<typeof navigation[number]['id'],'commercial'>>('dashboard')
   const isAdmin = role === 'admin'
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [showInternalRC,setShowInternalRC]=useState(false)
   const [clientModal, setClientModal] = useState<{ client: Client | null } | null>(null)
   const [clients, setClients] = useState<Client[]>([])
   const [search, setSearch] = useState('')
@@ -65,8 +67,10 @@ export default function App({ onSignOut, role }: { onSignOut: () => void; role: 
         <button type="button" className="studio-menu-toggle studio-button studio-button-outline" aria-expanded={sidebarOpen} aria-controls="studio-nav"
           onClick={()=>setSidebarOpen(value=>!value)}>{sidebarOpen?<X size={18}/>:<Menu size={18}/>} Menu</button>
         <nav id="studio-nav" className={`studio-nav ${sidebarOpen?'studio-nav-open':''}`} aria-label="Navigation principale">
-          {navigation.filter(item=>item.id!=='finance'||isAdmin).map(item => <button type="button" key={item.id} onClick={()=>navigate(item.id)}
-            aria-current={section===item.id?'page':undefined}><item.icon size={16} aria-hidden="true"/>{item.label}</button>)}
+          {navigation.filter(item=>item.id!=='finance'||isAdmin).map(item => item.id==='commercial'
+            ? <a key={item.id} href={justiceRC} target="_blank" rel="noopener noreferrer" onClick={()=>setSidebarOpen(false)}><item.icon size={16} aria-hidden="true"/>{item.label}<ArrowUpRight size={13} aria-hidden="true"/></a>
+            : <button type="button" key={item.id} onClick={()=>navigate(item.id)}
+              aria-current={section===item.id?'page':undefined}><item.icon size={16} aria-hidden="true"/>{item.label}</button>)}
         </nav>
         <div className="flex flex-wrap items-center gap-1">
           <button type="button" className="studio-signout" onClick={()=>setPasswordOpen(true)}>Changer le mot de passe</button>
@@ -109,8 +113,10 @@ export default function App({ onSignOut, role }: { onSignOut: () => void; role: 
         {section==='demands' && <>
           <PageHeader title="Demandes" action="Nouvelle demande" onAction={()=>navigate('guided')}/>
           <ServiceRegister revision={0} mode="manage" defaultPeriod="all"/>
+          <button type="button" className="guided-button guided-button-secondary mt-4" aria-expanded={showInternalRC}
+            onClick={()=>setShowInternalRC(value=>!value)}>{showInternalRC?'Masquer les dossiers RC':'Dossiers RC déjà enregistrés'}</button>
+          {showInternalRC&&<CommercialRegister clients={clients}/>}
         </>}
-        {section==='commercial' && <CommercialRegister clients={clients}/>}
         {section==='guided' && <GuidedRequest clients={clients} showSummary={isAdmin} onClientSaved={client=>setClients(old=>[client,...old])}/>}
         {section==='finance' && isAdmin && <>
           <PageHeader title="Finances"/>

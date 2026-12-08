@@ -11,7 +11,7 @@
 .studio-top-inner { min-height: 5.1rem; }
 .studio-brand-mark { border-radius: .28rem .8rem .28rem .8rem; }
 .studio-nav { gap: .45rem; }
-.studio-nav button { border-radius: .5rem; min-height: 2.55rem; transition: background .2s, color .2s; }
+.studio-nav :is(button,a) { border-radius: .5rem; min-height: 2.55rem; transition: background .2s, color .2s; }
 .studio-nav button[aria-current] { background: #e7eddd; }
 .studio-signout { border-color: transparent; text-decoration: underline; text-decoration-color: #bdcbbf; text-underline-offset: .26rem; }
 .studio-content { gap: clamp(1rem, 2.3vw, 2rem); }
@@ -145,8 +145,8 @@
 .studio-top { background: #fffffff4; }
 .studio-top-inner, .studio-main, .studio-login-main, .studio-login-bar { max-width: 91rem; margin-inline: auto; }
 .studio-top-inner, .studio-login-bar { min-height: 4.35rem; }
-.studio-nav button { color: #242229; }
-.studio-nav button:hover { background: #f5f3f0; }
+.studio-nav :is(button,a) { color: #242229; }
+.studio-nav :is(button,a):hover { background: #f5f3f0; }
 .studio-nav button[aria-current] { color: #19181b; background: #eeebf3; }
 .studio-brand-mark { background: #242127; color: #f1d5c4; }
 .studio-brand strong { color: #504b54; }

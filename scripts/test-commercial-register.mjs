@@ -27,8 +27,18 @@ try{
    await reply(match,{'content-range':match.length?'0-0/1':'*/0','access-control-expose-headers':'Content-Range'})
   }
  })
+ await page.context().route('https://servicesenligne.justice.gov.ma/**',r=>r.fulfill({contentType:'text/html',body:'<h1>Portail officiel (simulation)</h1>'}));
  await page.goto('http://127.0.0.1:5199/rc-ui-test.html')
- await page.getByRole('button',{name:'Registre du commerce'}).click()
+ const official=page.getByRole('link',{name:'Registre du commerce',exact:true})
+ assert.equal(await official.getAttribute('href'),'https://servicesenligne.justice.gov.ma/#/home')
+ assert.equal(await official.getAttribute('target'),'_blank')
+ const [portal]=await Promise.all([page.waitForEvent('popup'),official.click()]);
+ await portal.getByRole('heading',{name:'Portail officiel (simulation)'}).waitFor();
+ assert.equal(portal.url(),'https://servicesenligne.justice.gov.ma/#/home');
+ await portal.close();
+ assert.equal(await page.getByLabel('Numéro RC').count(),0)
+ await page.getByRole('button',{name:'Demandes',exact:true}).click()
+ await page.getByRole('button',{name:'Dossiers RC déjà enregistrés'}).click()
  await page.getByRole('heading',{name:'Registre du commerce',exact:true}).waitFor()
  await page.getByLabel('Dénomination / nom du commerçant').fill('Société Fictive')
  await page.getByLabel('Tribunal d’immatriculation').fill('Tribunal test')
