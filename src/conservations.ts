@@ -1,3 +1,5 @@
+import type { AncfccService } from './ancfccServices'
+
 // Options du formulaire public ANCFCC, relevées le 27 novembre 2026.
 export const officeIndices: Readonly<Record<string, readonly string[]>> = {
   "AGADIR": ["09", "60", "M", "S"],
@@ -177,11 +179,73 @@ function officeKey(name: string) {
 
 const officialNames = new Map(Object.keys(officeIndices).map(name => [officeKey(name), name]))
 officialNames.set('ZOUAGHA', 'FES ZOUAGHA')
+officialNames.set('ZOUAGHA MLY YAACOUB', 'FES ZOUAGHA')
 
-export function normalizeTitle<T extends { office: string; index: string }>(title: T) {
+export function normalizeTitle<T extends { office: string; index: string }>(title: T, service: AncfccService = 'property') {
+  const names = service === 'property' ? officialNames : cadastralNames
   return {
     ...title,
-    office: officialNames.get(officeKey(title.office)) ?? title.office,
+    office: names.get(officeKey(title.office)) ?? title.office,
     index: title.index.trim().toUpperCase(),
   }
 }
+
+// The Plan cadastral and Calcul de contenance forms share this official list.
+const cadastralOffices = [
+  'AGADIR', 'AL HAOUZ', 'AL HOCEIMA', 'AZILAL', 'BEN GUERIR', 'BENI MELLAL',
+  'BENSLIMANE', 'BERKANE', 'BERRECHID', 'CASA AIN CHOCK', 'CASA AIN SBAA',
+  'CASA ANFA FIDA MAARIF', 'CASA HAY HASSANI', 'CASA NOUACER - DAR BOUAZZA',
+  'CASA SIDI EL BERNOUSSI- ZNATA', 'CASA SIDI OTHMANE', 'CHICHAOUA',
+  'CHTOUKA AIT BAHA', 'DAKHLA', 'EL HAJEB', 'EL JADIDA - AZEMMOUR',
+  'EL KELAA DES SRAGHNA', 'ERRACHIDIA', 'ESSAOUIRA', 'FES', 'ZOUAGHA MY YACOUB',
+  'FQUIH BEN SALEH', 'GUELMIME', 'GUERCIF', 'HAD SOUALEM', 'HARHOURA-SKHIRAT',
+  'IFRANE', 'INEZGANE AIT MELLOUL', 'KARIAT BA MOHAMED', 'KENITRA - SOUK LARBAA',
+  'KHEMISSET', 'KHENIFRA', 'KHOURIBGA', 'LAAYOUNE', 'LARACHE', 'MARRAKECH GUELIZ',
+  'MARRAKECH MENARA SYBA', "M'DIQ FNIDEQ", 'MEKNES ISMAILIA', 'MEKNES',
+  'MIDELT', 'MOHAMMADIA', 'NADOR', 'OUARZAZATE', 'OUJDA - OUJDA ANGAD',
+  'RABAT HASSAN- RYAD', 'ROMMANI', 'SAFI', 'SALE', 'SALÉ EL JADIDA',
+  'SEFROU - BOULMANE MISSOUR', 'SETTAT', 'SIDI BENNOUR', 'SIDI KACEM',
+  'SIDI SLIMANE', 'SIDI SMAIL ZEMAMRA', 'SOUK SEBT OULED NEMMA', 'TAMESNA',
+  'TANGER BENI MAKADA', 'TANGER', 'TAOUNATE', 'TAOURIRT', 'TAROUDANT', 'TAZA',
+  'TEMARA', 'TETOUAN', 'TIFELT', 'TIZNIT',
+]
+
+const cadastralOfficeSources: Readonly<Record<string, readonly string[]>> = {
+  'CASA AIN SBAA': ['CASA AIN SBAA HAY MOHAMMADI'],
+  'CASA ANFA FIDA MAARIF': ['CASA ANFA', 'CASA ELFIDA MERS SULTAN', 'CASA MAARIF'],
+  'CASA NOUACER - DAR BOUAZZA': ['CASA NOUACER', 'DAR BOUAZZA'],
+  'EL JADIDA - AZEMMOUR': ['EL JADIDA', 'AZEMMOUR'],
+  'ZOUAGHA MY YACOUB': ['FES ZOUAGHA'],
+  'GUELMIME': ['GUELMIM'],
+  'KENITRA - SOUK LARBAA': ['KENITRA', 'SOUK LARBAA'],
+  'MARRAKECH MENARA SYBA': ['MARRAKECH MENARA', 'MARRAKECH SIDI YOUSSEF BEN ALI'],
+  'MEKNES ISMAILIA': ['MEKNES AL ISMAILIA'],
+  'MEKNES': ['MEKNES EL MENZEH'],
+  'OUJDA - OUJDA ANGAD': ['OUJDA', 'OUJDA ANGAD'],
+  'RABAT HASSAN- RYAD': ['RABAT HASSAN', 'RABAT RYAD'],
+  'SALE': ['SALÉ'],
+  'SEFROU - BOULMANE MISSOUR': ['SEFROU', 'BOULMANE MISSOUR'],
+  'TANGER': ['TANGER VILLE'],
+}
+
+function cadastralIndices(source: typeof officeIndices) {
+  return Object.fromEntries(cadastralOffices.map(name => [
+    name, [...new Set((cadastralOfficeSources[name] ?? [name]).flatMap(office => source[office]))],
+  ]))
+}
+
+const propertyOptions = { indices: officeIndices, specials: officeSpecialIndices }
+const cadastralOptions = { indices: cadastralIndices(officeIndices), specials: cadastralIndices(officeSpecialIndices) }
+export const officeOptions = (service: AncfccService) => service === 'property' ? propertyOptions : cadastralOptions
+
+const cadastralNames = new Map(cadastralOffices.map(name => [officeKey(name), name]))
+for (const [name, sources] of Object.entries(cadastralOfficeSources)) {
+  for (const source of sources) cadastralNames.set(officeKey(source), name)
+}
+cadastralNames.set('ZOUAGHA', 'ZOUAGHA MY YACOUB')
+
+// Keep the existing title keys for offices with a one-to-one cadastral alias.
+for (const [name, sources] of Object.entries(cadastralOfficeSources)) {
+  if (sources.length === 1) officialNames.set(officeKey(name), sources[0])
+}
+cadastralNames.set('ZOUAGHA MLY YAACOUB', 'ZOUAGHA MY YACOUB')

@@ -1,4 +1,5 @@
-import { normalizeTitle, officeIndices, officeSpecialIndices } from './conservations'
+import type { AncfccService } from './ancfccServices'
+import { normalizeTitle, officeOptions } from './conservations'
 
 export type LandTitle = {office:string; number:string; index:string; special:string}
 export function titleKey(title:LandTitle) {
@@ -15,8 +16,9 @@ export function duplicateTitle(titles:LandTitle[]) {
   }
   return -1
 }
-export function importTitles(text:string, template:LandTitle, existing:LandTitle[]) {
-  const {office,index}=normalizeTitle(template)
+export function importTitles(text:string, template:LandTitle, existing:LandTitle[], service:AncfccService = 'property') {
+  const {office,index}=normalizeTitle(template,service)
+  const {indices:officeIndices,specials:officeSpecialIndices}=officeOptions(service)
   if(!Object.hasOwn(officeIndices,office))throw new Error('Choisissez d’abord la conservation du premier titre.')
   const rows=text.split(/\r?\n/).filter(line=>line.trim())
   if(!rows.length)throw new Error('Collez au moins un titre.')

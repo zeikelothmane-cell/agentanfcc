@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { normalizeTitle, officeIndices, officeSpecialIndices } from './conservations'
+import { normalizeTitle, officeOptions } from './conservations'
 import { duplicateTitle } from './titleImport'
 import { officialUrl, type AncfccService } from './ancfccServices'
 import assistant from './portal-assistant.js?raw'
@@ -35,7 +35,8 @@ export default function PortalLaunch({ draft, service }: { draft: Draft; service
       setNotice('Complétez les noms français et arabes, la CIN, l’adresse, la conservation, le numéro et l’indice de chaque titre.')
       return
     }
-    const titles = draft.titles.map(normalizeTitle)
+    const titles = draft.titles.map(title => normalizeTitle(title, service))
+    const { indices: officeIndices, specials: officeSpecialIndices } = officeOptions(service)
     const duplicate = duplicateTitle(titles)
     if (duplicate >= 0) {
       setNotice(`Le titre ${duplicate+1} est déjà présent dans le dossier. Retirez le doublon.`)

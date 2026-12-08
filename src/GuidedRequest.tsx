@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { supabase } from './session'
 import type { Client } from './types'
 
-import { normalizeTitle, officeIndices, officeSpecialIndices } from './conservations'
+import { normalizeTitle, officeOptions } from './conservations'
 import TitlePaste from './TitlePaste'
 import PortalLaunch from './PortalLaunch'
 import ServiceRegister from './ServiceRegister'
@@ -24,6 +24,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  const [step,setStep]=useState(0)
  const [cpp,setCpp]=useState('')
  const [service,setService]=useState<AncfccService>('property')
+ const { indices: officeIndices, specials: officeSpecialIndices } = officeOptions(service)
  const [phone,setPhone]=useState('')
  const [fee,setFee]=useState('')
  const [revision,setRevision]=useState(0)
@@ -58,7 +59,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
   setSaved((data||[]) as Saved[])
  }
  useEffect(()=>{void load()},[])
- function openCase(d:Saved){fillIdentity(d.client_id,d);setId(d.id);setClientId(d.client_id);setEmail(d.email);setTitles(d.titles.length?d.titles.map(normalizeTitle):[emptyTitle()]);setStep(d.step);setCpp(d.cpp||'');setFee('');setService(d.service||'property');setRegisterMessage('');setMessage('Dossier chargé')}
+ function openCase(d:Saved){fillIdentity(d.client_id,d);setId(d.id);setClientId(d.client_id);setEmail(d.email);setTitles(d.titles.length?d.titles.map(title=>normalizeTitle(title,d.service)):[emptyTitle()]);setStep(d.step);setCpp(d.cpp||'');setFee('');setService(d.service||'property');setRegisterMessage('');setMessage('Dossier chargé')}
  function reset(){fillIdentity('');setId('');setClientId('');setEmail('');setTitles([emptyTitle()]);setStep(0);setCpp('');setFee('');setService('property');setRegisterMessage('');setMessage('Nouveau dossier')}
  async function save(){
   if(!supabase||!clientId||busy)return
@@ -132,7 +133,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  <p className="rounded-xl bg-amber-50 p-4 text-sm">Saisissez les noms en français ou scannez la CIN, puis vérifiez les champs et renseignez les titres. Le favori remplit le formulaire dans votre navigateur.</p>
  <div className="space-y-3 rounded-2xl bg-white p-5">
  <p role="status" aria-live="polite">{registerMessage}</p>
- <label>Service demandé<select ref={serviceInput} className="input" disabled={busy||scanBusy} value={service} onChange={e=>setService(e.target.value as AncfccService)}>
+ <label>Service demandé<select ref={serviceInput} className="input" disabled={busy||scanBusy} value={service} onChange={e=>{const next=e.target.value as AncfccService;setService(next);setTitles(old=>old.map(title=>normalizeTitle(title,next))) }}>
  {serviceOptions.map(option=><option key={option} value={option}>{services[option].label} · {amount(services[option].fee)} ANCFCC</option>)}
  </select></label>
  <button disabled={busy||scanBusy} onClick={reset} className="rounded-lg border p-2">Nouveau dossier</button>
@@ -162,7 +163,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  {titles.length>1&&<button type="button" onClick={()=>setTitles(old=>old.filter((_,j)=>j!==i))}>Retirer ce titre</button>}
  </div>})}
  <button className="rounded-lg border p-3" onClick={()=>setTitles(old=>[...old,{...emptyTitle(),office:old[0]?.office||''}])}>+ Ajouter un titre</button>
- <TitlePaste titles={titles} setTitles={setTitles}/>
+ <TitlePaste service={service} titles={titles} setTitles={setTitles}/>
  {duplicateKeys.length>0&&<p role="alert" className="font-medium text-red-700">
   Déjà enregistré aujourd’hui : {titles.filter(t=>duplicateKeys.includes(titleKey(t))).map(t=>[t.office,t.number,t.index,t.special].filter(Boolean).join(' / ')).join(', ')}.
  </p>}

@@ -1,7 +1,8 @@
 import { useState, type Dispatch, type SetStateAction } from 'react'
+import type { AncfccService } from './ancfccServices'
 import { importTitles, type LandTitle } from './titleImport'
 
-export default function TitlePaste({titles,setTitles}:{titles:LandTitle[];setTitles:Dispatch<SetStateAction<LandTitle[]>>}){
+export default function TitlePaste({service,titles,setTitles}:{service:AncfccService;titles:LandTitle[];setTitles:Dispatch<SetStateAction<LandTitle[]>>}){
   const [text,setText]=useState('')
   const [notice,setNotice]=useState('')
   return <details className="rounded-xl border p-3"><summary>Coller une liste de titres / Excel</summary>
@@ -9,7 +10,7 @@ export default function TitlePaste({titles,setTitles}:{titles:LandTitle[];setTit
     <label>Liste de titres<textarea className="input" rows={5} value={text} onChange={e=>setText(e.target.value)} placeholder={'12345/07\n67890/07/BIS'}/></label>
     <button type="button" className="rounded-lg border p-2" onClick={()=>{
       try{
-        const result=importTitles(text,titles[0],titles)
+        const result=importTitles(text,titles[0],titles,service)
         setTitles(old=>{
           const merged=[...old.filter(t=>t.number.trim()),...result.added]
           return merged.length ? merged : old
