@@ -1,4 +1,4 @@
-import { ArrowRight, FileCheck2, FolderOpen, IdCard, Landmark, Layers3, Map, Plus, Ruler, Ticket, Trash2 } from 'lucide-react'
+import { TriangleAlert, ArrowRight, FileCheck2, FolderOpen, IdCard, Landmark, Layers3, Map, Plus, Ruler, Ticket, Trash2 } from 'lucide-react'
 import IdentityEntry, { emptyIdentity, arabicValues, type Identity } from './IdentityEntry'
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from './session'
@@ -7,6 +7,7 @@ import type { Client } from './types'
 import { normalizeTitle, officeOptions } from './conservations'
 import TitlePaste from './TitlePaste'
 import PortalLaunch from './PortalLaunch'
+import GuidedDialog from './GuidedDialog'
 import ServiceRegister from './ServiceRegister'
 import { duplicateTitle, titleKey } from './titleImport'
 import { amount, businessDate, normalizeCpp, normalizePhone, officialUrl, serviceOptions, services, type AncfccService } from './ancfccServices'
@@ -33,21 +34,62 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  const saving=useRef(false)
  const feeInput=useRef<HTMLInputElement>(null)
  const serviceInput=useRef<HTMLButtonElement>(null)
- const [titleCheck,setTitleCheck]=useState<{query:string;keys:string[]}>({query:'',keys:[]})
+ const [titleCheck,setTitleCheck]=useState<{ query:string; service:AncfccService; keys:string[] } | null>(null)
+ const [duplicateAlarm,setDuplicateAlarm]=useState(false)
+ const lastAlarm=useRef('')
+ const audio=useRef<AudioContext | null>(null)
+ const picker=useRef<HTMLElement>(null)
+ function enableSound(){
+  if(!window.AudioContext)return
+  try{
+   audio.current??=new AudioContext()
+   if(audio.current.state==='suspended')void audio.current.resume().catch(()=>{})
+  }catch { /* The visual warning remains available. */ }
+ }
+ useEffect(()=>()=>{if(audio.current)void audio.current.close().catch(()=>{});audio.current=null},[])
+ function changeService(){
+  requestAnimationFrame(()=>{
+   picker.current?.scrollIntoView({block:'start',behavior:'smooth'})
+   serviceInput.current?.focus({preventScroll:true})
+  })
+ }
  const titleQuery=JSON.stringify(titles.filter(t=>t.office&&t.index&&t.number.trim()).map(titleKey))
- const duplicateKeys=titleCheck.query===titleQuery?titleCheck.keys:[]
+ const matchingCheck=titleCheck?.query===titleQuery&&titleCheck.service===selectedService ? titleCheck : null
+ const duplicateKeys=matchingCheck?.keys ?? []
+ const duplicateSignature=duplicateKeys.length ? service+':'+JSON.stringify([...duplicateKeys].sort()) : ''
+ useEffect(()=>{
+  if(!duplicateSignature)return
+  if(lastAlarm.current===duplicateSignature)return
+  lastAlarm.current=duplicateSignature
+  setDuplicateAlarm(true)
+  const context=audio.current
+  if(context?.state!=='running')return
+  const now=context.currentTime
+  for(const [index,frequency] of [770,510].entries()){
+   const tone=context.createOscillator()
+   const gain=context.createGain()
+   const start=now+index*0.19
+   tone.frequency.value=frequency
+   gain.gain.setValueAtTime(0.001,start)
+   gain.gain.exponentialRampToValueAtTime(0.14,start+0.025)
+   gain.gain.exponentialRampToValueAtTime(0.001,start+0.14)
+   tone.connect(gain).connect(context.destination)
+   tone.start(start)
+   tone.stop(start+0.15)
+  }
+ },[duplicateSignature])
  useEffect(()=>{
   const client=supabase
   const keys=JSON.parse(titleQuery) as string[]
-  if(!client||!keys.length)return
+  if(!client||!selectedService||!keys.length)return
   let active=true
   const wait=window.setTimeout(async()=>{
    const result=await client.from('ancfcc_daily_titles').select('title_key')
-    .eq('business_date',businessDate()).filter('title_key','in','('+keys.map(key=>JSON.stringify(key)).join(',')+')')
-   if(active&&!result.error)setTitleCheck({query:titleQuery,keys:result.data.map(row=>row.title_key)})
+    .eq('business_date',businessDate()).eq('service',selectedService).filter('title_key','in','('+keys.map(key=>JSON.stringify(key)).join(',')+')')
+   if(active&&!result.error)setTitleCheck({query:titleQuery,service:selectedService,keys:result.data.map(row=>row.title_key)})
   },250)
   return()=>{active=false;window.clearTimeout(wait)}
- },[titleQuery,revision])
+ },[titleQuery,revision,selectedService])
  const [registerMessage,setRegisterMessage]=useState('')
  const [saved,setSaved]=useState<Saved[]>([])
  const [id,setId]=useState('')
@@ -62,7 +104,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  }
  useEffect(()=>{void load()},[])
  function openCase(d:Saved){fillIdentity(d.client_id??'',d);setId(d.id);setClientId(d.client_id??'');setEmail(d.email);setTitles(d.titles.length?d.titles.map(title=>normalizeTitle(title,d.service)):[emptyTitle()]);setStep(d.step);setCpp(d.cpp||'');setFee('');setService(d.service||'property');setRegisterMessage('');setMessage('Dossier chargé')}
- function reset(){fillIdentity('');setId('');setClientId('');setEmail('');setTitles([emptyTitle()]);setStep(0);setCpp('');setFee('');setService(null);setRegisterMessage('');setMessage('')}
+ function reset(){lastAlarm.current='';setDuplicateAlarm(false);fillIdentity('');setId('');setClientId('');setEmail('');setTitles([emptyTitle()]);setStep(0);setCpp('');setFee('');setService(null);setRegisterMessage('');setMessage('')}
  async function save(){
   if(!supabase||(!clientId&&!id)||busy)return
   setBusy(true);setMessage('')
@@ -105,7 +147,8 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
     phone:telephone,cpp:code,service_fee:Number(price),title_keys:completeTitles.map(titleKey),
    })
    if(error?.code==='23505'){
-    setRegisterMessage('Un titre foncier de ce dossier a déjà été enregistré aujourd’hui.')
+    setRegisterMessage('Un titre foncier de ce dossier a déjà été enregistré aujourd’hui pour ce service.')
+    setRevision(value=>value+1)
     return
    }
    if(error)throw error
@@ -142,7 +185,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
 
  }
  const change=(i:number,key:keyof Title,value:string)=>setTitles(old=>old.map((t,j)=>i===j?{...t,[key]:value}:t))
- return <section className="guided-shell">
+ return <section className="guided-shell" onPointerDownCapture={enableSound} onKeyDownCapture={enableSound}>
  <header className="guided-hero">
   <div className="guided-hero-mark" aria-hidden="true"><Landmark size={26} strokeWidth={1.5}/></div>
   <div className="relative">
@@ -150,7 +193,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
    <p>Préparez une demande et enregistrez son code CPP.</p>
   </div>
  </header>
- <section aria-labelledby="guided-services" className="space-y-3">
+ <section ref={picker} aria-labelledby="guided-services" className="space-y-3 scroll-mt-24">
   <div className="guided-toolbar">
    <h2 id="guided-services">Choisir un service</h2>
    <label className="guided-drafts"><FolderOpen size={17} aria-hidden="true"/>
@@ -165,7 +208,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
     const Icon=serviceIcons[option]
     return <button key={option} ref={index===0?serviceInput:undefined} type="button" className="guided-service"
      disabled={busy||scanBusy} aria-pressed={selectedService===option} aria-controls={selectedService?'guided-form':undefined}
-     onClick={()=>{setService(option);setTitles(old=>old.map(title=>normalizeTitle(title,option)))}}>
+     onClick={()=>{if(option!==selectedService){lastAlarm.current='';setDuplicateAlarm(false)}setService(option);setTitles(old=>old.map(title=>normalizeTitle(title,option)))}}>
      <span className="guided-service-icon"><Icon size={23} strokeWidth={1.7}/></span>
      <span className="guided-service-copy">
       <strong>{services[option].label}</strong>
@@ -212,9 +255,17 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  <button type="button" className="guided-button guided-button-secondary" onClick={()=>setTitles(old=>[...old,{...emptyTitle(),office:old[0]?.office||''}])}><Plus size={17}/> Ajouter un titre</button>
  <TitlePaste service={service} titles={titles} setTitles={setTitles}/>
  {duplicateKeys.length>0&&<p role="alert" className="font-medium text-red-700">
-  Déjà enregistré aujourd’hui : {titles.filter(t=>duplicateKeys.includes(titleKey(t))).map(t=>[t.office,t.number,t.index,t.special].filter(Boolean).join(' / ')).join(', ')}.
+  Déjà enregistré aujourd’hui : {titles.filter(t=>duplicateKeys.includes(titleKey(t))).map(t=>[t.office,t.number,t.index,t.special].filter(Boolean).join(' / ')).join(', ')}. Service demandé : {services[service].label}.
  </p>}
- {duplicateKeys.length===0&&<PortalLaunch service={service} draft={{fields:{TextBoxNom:identity.last,TextBoxPrenom:identity.first,TextBoxIdentifiant:identity.cin,TextBoxNomAr:lastAr,TextBoxPrenomAr:firstAr,TextBoxAdresse:address,TextBoxEmail:email},titles}}/>}
+ {duplicateAlarm&&duplicateKeys.length>0&&<GuidedDialog title="Dossier déjà enregistré aujourd’hui" onCancel={()=>setDuplicateAlarm(false)}>
+  <p className="flex items-start gap-2"><TriangleAlert size={21} className="shrink-0 text-red-700" aria-hidden="true"/><span>Le service <strong>{services[service].label}</strong> a déjà été enregistré aujourd’hui pour les titres suivants.</span></p>
+  <ul>{titles.filter(t=>duplicateKeys.includes(titleKey(t))).map((t,index)=><li key={index}>{[t.office,t.number,t.index,t.special].filter(Boolean).join(' / ')}</li>)}</ul>
+  <div className="guided-dialog-actions">
+   <button type="button" className="guided-button guided-button-secondary" onClick={()=>{setDuplicateAlarm(false);changeService()}}>Changer le service</button>
+   <button type="button" autoFocus className="guided-button guided-button-primary" onClick={()=>setDuplicateAlarm(false)}>Compris</button>
+  </div>
+ </GuidedDialog>}
+ {duplicateKeys.length===0&&<PortalLaunch service={service} onChangeService={changeService} draft={{fields:{TextBoxNom:identity.last,TextBoxPrenom:identity.first,TextBoxIdentifiant:identity.cin,TextBoxNomAr:lastAr,TextBoxPrenomAr:firstAr,TextBoxAdresse:address,TextBoxEmail:email},titles}}/>}
  {duplicateKeys.length===0&&<a href={officialUrl(service)} target="_blank" rel="noopener noreferrer" className="guided-inline-link">Ouvrir le portail en saisie manuelle</a>}
  </div>
  <div className="guided-panel space-y-4"><h3 className="guided-panel-heading"><Ticket size={20}/> Enregistrer le dossier et le CPP</h3>

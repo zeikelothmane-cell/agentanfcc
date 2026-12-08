@@ -236,7 +236,7 @@ function EditDossier({ entry, close, saved }: { entry: Entry; close: () => void;
         first_name: values.first_name.trim(), last_name: values.last_name.trim(), phone, cpp,
         service: values.service, service_fee: Number(price), title_keys: keys,
       }).eq('id', entry.id).select('id').maybeSingle()
-      if (error?.code === '23505') { setError('Un titre est déjà enregistré à la date de ce dossier.'); return }
+      if (error?.code === '23505') { setError('Un titre est déjà enregistré pour ce service à la date du dossier.'); return }
       if (error || !data) throw new Error()
       saved()
     } catch { setError('Modification du dossier impossible.') }

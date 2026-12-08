@@ -2,7 +2,8 @@ import { ExternalLink } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { normalizeTitle, officeOptions } from './conservations'
 import { duplicateTitle } from './titleImport'
-import { officialUrl, type AncfccService } from './ancfccServices'
+import GuidedDialog from './GuidedDialog'
+import { officialUrl, services, type AncfccService } from './ancfccServices'
 import assistant from './portal-assistant.js?raw'
 
 const portal = 'https://www.ancfcc.gov.ma'
@@ -12,10 +13,11 @@ export const favourite = 'javascript:' + encodeURIComponent('void '+loader)
 type Title = { office: string; number: string; index: string; special: string }
 type Draft = { fields: Record<string,string>; titles: Title[] }
 
-export default function PortalLaunch({ draft, service }: { draft: Draft; service: AncfccService }) {
+export default function PortalLaunch({ draft, service, onChangeService }: { draft: Draft; service: AncfccService; onChangeService: () => void }) {
   const pending = useRef<{tab: Window; draft: Draft; expires: number} | null>(null)
   const [notice, setNotice] = useState('')
   const [showCode, setShowCode] = useState('')
+  const [confirmation, setConfirmation] = useState<Draft | null>(null)
   useEffect(() => {
     pending.current = null
     const receive = (event: MessageEvent) => {
@@ -61,9 +63,19 @@ export default function PortalLaunch({ draft, service }: { draft: Draft; service
       setNotice('Préparez un dossier par conservation. Le portail verrouille la conservation après le premier titre ajouté.')
       return
     }
+    setConfirmation({ ...draft, titles })
+  }
+
+  function decline() {
+    setConfirmation(null)
+    onChangeService()
+  }
+
+  function openOfficial(form: Draft) {
     const tab = window.open(officialUrl(service), '_blank')
-    if (!tab) { setNotice('Autorisez l’ouverture du formulaire dans un nouvel onglet.'); return }
-    pending.current = { tab, draft: {...draft,titles}, expires: Date.now() + 600000 }
+    if (!tab) { setConfirmation(null); setNotice('Autorisez l’ouverture du formulaire dans un nouvel onglet.'); return }
+    setConfirmation(null)
+    pending.current = { tab, draft: form, expires: Date.now() + 600000 }
     setNotice('Dans le nouvel onglet, touchez le favori « Remplir ANCFCC ».')
   }
   return <div className="space-y-3">
@@ -82,5 +94,13 @@ export default function PortalLaunch({ draft, service }: { draft: Draft; service
     <button type="button" className="guided-button guided-button-primary" onClick={start}>Ouvrir et préremplir le formulaire officiel <ExternalLink size={16}/></button>
     <p className="text-sm">Dans le nouvel onglet, activez le favori. Saisissez le CAPTCHA puis acceptez les mentions légales pour continuer sur le portail.</p>
     <p role="status">{notice}</p>
+    {confirmation && <GuidedDialog title="Confirmer le service demandé" onCancel={decline}>
+      <p>Confirmez-vous que le client a demandé le service <strong>{services[service].label}</strong> pour {confirmation.titles.length} {confirmation.titles.length === 1 ? 'titre foncier' : 'titres fonciers'} ?</p>
+      <ul>{confirmation.titles.map((title, index) => <li key={index}>{[title.office, title.number, title.index, title.special].filter(Boolean).join(' / ')}</li>)}</ul>
+      <div className="guided-dialog-actions">
+        <button type="button" autoFocus className="guided-button guided-button-secondary" onClick={decline}>Non, changer le service</button>
+        <button type="button" className="guided-button guided-button-primary" onClick={() => openOfficial(confirmation)}>Oui, ouvrir le portail</button>
+      </div>
+    </GuidedDialog>}
   </div>
 }
