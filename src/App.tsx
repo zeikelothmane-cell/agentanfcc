@@ -108,7 +108,7 @@ export default function App({ onSignOut, role }: { onSignOut: () => void; role: 
           <PageHeader title="Demandes" action="Nouvelle demande" onAction={()=>navigate('guided')}/>
           <ServiceRegister revision={0} mode="manage" defaultPeriod="all"/>
         </>}
-        {section==='guided' && <GuidedRequest clients={clients} showSummary={isAdmin}/>}
+        {section==='guided' && <GuidedRequest clients={clients} showSummary={isAdmin} onClientSaved={client=>setClients(old=>[client,...old])}/>}
         {section==='finance' && isAdmin && <>
           <PageHeader title="Finances"/>
           <ServiceRegister revision={0} mode="summary" defaultPeriod="month"/>

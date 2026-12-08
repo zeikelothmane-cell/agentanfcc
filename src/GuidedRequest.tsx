@@ -2,6 +2,9 @@ import { TriangleAlert, ArrowRight, ArrowUpRight, FileCheck2, FolderOpen, IdCard
 import IdentityEntry, { emptyIdentity, arabicValues, type Identity } from './IdentityEntry'
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from './session'
+import {api} from './api'
+import CustomerFollowUp from './CustomerFollowUp'
+import {customerFollowUpFields,emptyFollowUp,whatsappNumber} from './customerDelivery'
 import type { Client } from './types'
 
 import { normalizeTitle, officeOptions } from './conservations'
@@ -15,7 +18,7 @@ type Title = { office: string; number: string; index: string; special: string }
 type Saved = {service:AncfccService;phone:string|null;last_fr:string|null;first_fr:string|null;identity_number:string|null;id:string;client_id:string|null;last_ar:string;first_ar:string;address:string;email:string;titles:Title[];step:number;cpp:string;updated_at:string}
 const emptyTitle = (): Title => ({office:'',number:'',index:'',special:''})
 const serviceIcons = { property: FileCheck2, plan: Map, area: Ruler }
-export default function GuidedRequest({clients,showSummary}:{clients:Client[];showSummary:boolean}) {
+export default function GuidedRequest({clients,showSummary,onClientSaved}:{clients:Client[];showSummary:boolean;onClientSaved:(client:Client)=>void}) {
  const [clientId,setClientId]=useState('')
  const [identity,setIdentity]=useState<Identity>(emptyIdentity)
  const [entryKey,setEntryKey]=useState(0)
@@ -30,6 +33,8 @@ export default function GuidedRequest({clients,showSummary}:{clients:Client[];sh
  const { indices: officeIndices, specials: officeSpecialIndices } = officeOptions(service)
  const [phone,setPhone]=useState('')
  const [fee,setFee]=useState('')
+ const [customer,setCustomer]=useState(emptyFollowUp)
+ const [clientNotice,setClientNotice]=useState('')
  const [revision,setRevision]=useState(0)
  const saving=useRef(false)
  const feeInput=useRef<HTMLInputElement>(null)
@@ -103,8 +108,8 @@ export default function GuidedRequest({clients,showSummary}:{clients:Client[];sh
   setSaved((data||[]) as Saved[])
  }
  useEffect(()=>{void load()},[])
- function openCase(d:Saved){fillIdentity(d.client_id??'',d);setId(d.id);setClientId(d.client_id??'');setEmail(d.email);setTitles(d.titles.length?d.titles.map(title=>normalizeTitle(title,d.service)):[emptyTitle()]);setStep(d.step);setCpp(d.cpp||'');setFee('');setService(d.service||'property');setRegisterMessage('');setMessage('Dossier chargé')}
- function reset(){lastAlarm.current='';setDuplicateAlarm(false);fillIdentity('');setId('');setClientId('');setEmail('');setTitles([emptyTitle()]);setStep(0);setCpp('');setFee('');setService(null);setRegisterMessage('');setMessage('')}
+ function openCase(d:Saved){fillIdentity(d.client_id??'',d);setId(d.id);setClientId(d.client_id??'');setEmail(d.email);setTitles(d.titles.length?d.titles.map(title=>normalizeTitle(title,d.service)):[emptyTitle()]);setStep(d.step);setCpp(d.cpp||'');setFee('');setCustomer(emptyFollowUp);setClientNotice('');setService(d.service||'property');setRegisterMessage('');setMessage('Dossier chargé')}
+ function reset(){lastAlarm.current='';setDuplicateAlarm(false);fillIdentity('');setId('');setClientId('');setEmail('');setTitles([emptyTitle()]);setStep(0);setCpp('');setFee('');setCustomer(emptyFollowUp);setClientNotice('');setService(null);setRegisterMessage('');setMessage('')}
  async function save(){
   if(!supabase||(!clientId&&!id)||busy)return
   setBusy(true);setMessage('')
@@ -114,6 +119,24 @@ export default function GuidedRequest({clients,showSummary}:{clients:Client[];sh
    if(result.error)throw result.error
    setId(result.data.id);await load();setMessage('Dossier enregistré')
   }catch{setMessage('Échec de la sauvegarde. Réessayez.')}finally{setBusy(false)}
+ }
+ async function storeClient(){
+  if(busy||scanBusy||clientId)return
+  const firstName=identity.first.trim(),lastName=identity.last.trim(),cin=identity.cin.trim().toUpperCase()
+  const telephone=normalizePhone(phone)
+  if(!firstName||!lastName||!cin||!/^\+?[0-9]{8,15}$/.test(telephone)){
+   setClientNotice('Saisissez le nom, le prénom, la CIN et le téléphone avant de créer la fiche client.');return
+  }
+  const existing=clients.find(c=>c.cin.trim().toUpperCase()===cin)
+  if(existing){
+   setClientNotice('Cette CIN existe déjà. Sélectionnez le client dans la liste pour réutiliser sa fiche.');return
+  }
+  setBusy(true);setClientNotice('')
+  try{
+   const client=await api.clients.create({firstName,lastName,cin,address,phone:telephone,landTitle:'',firstAr,lastAr})
+   onClientSaved(client);setClientId(client.id);setClientNotice('Fiche client enregistrée. Elle pourra être réutilisée dans un autre dossier.')
+  }catch(e){setClientNotice(e instanceof Error?e.message:'Enregistrement de la fiche client impossible.')}
+  finally{setBusy(false)}
  }
  async function recordService(){
   if(!supabase||!selectedService||busy||scanBusy||saving.current)return
@@ -138,6 +161,11 @@ export default function GuidedRequest({clients,showSummary}:{clients:Client[];sh
    feeInput.current?.focus()
    return
   }
+  let followUp:ReturnType<typeof customerFollowUpFields>
+  try{followUp=customerFollowUpFields(customer)}catch(e){setRegisterMessage((e as Error).message);return}
+  if(customer.delivery==='whatsapp'&&!whatsappNumber(telephone)){
+   setRegisterMessage('Pour WhatsApp, vérifiez le téléphone marocain ou utilisez le format international.');return
+  }
   saving.current=true
   setBusy(true)
   setRegisterMessage('')
@@ -145,6 +173,7 @@ export default function GuidedRequest({clients,showSummary}:{clients:Client[];sh
    const {error}=await supabase.from('ancfcc_service_register').insert({
     service,last_name:identity.last.trim(),first_name:identity.first.trim(),
     phone:telephone,cpp:code,service_fee:Number(price),title_keys:completeTitles.map(titleKey),
+    client_id:clientId||null,...followUp,
    })
    if(error?.code==='23505'){
     setRegisterMessage('Un titre foncier de ce dossier a déjà été enregistré aujourd’hui pour ce service.')
@@ -228,10 +257,12 @@ export default function GuidedRequest({clients,showSummary}:{clients:Client[];sh
   </div>
   <div className="guided-panel space-y-4">
    <h3 className="guided-panel-heading"><IdCard size={20}/> Informations du client</h3>
- <label>Client<select className="input" value={clientId} disabled={scanBusy||busy} onChange={e=>{setId('');setClientId(e.target.value);fillIdentity(e.target.value);setEmail('');setTitles([emptyTitle()]);setCpp('');setFee('');setRegisterMessage('');setStep(0)}}><option value="">Choisir un client</option>{clients.map(c=><option key={c.id} value={c.id}>{c.firstName} {c.lastName}</option>)}</select></label>
+ <label>Client<select className="input" value={clientId} disabled={scanBusy||busy} onChange={e=>{setId('');setClientId(e.target.value);fillIdentity(e.target.value);setEmail('');setTitles([emptyTitle()]);setCpp('');setFee('');setCustomer(emptyFollowUp);setClientNotice('');setRegisterMessage('');setStep(0)}}><option value="">Choisir un client</option>{clients.map(c=><option key={c.id} value={c.id}>{c.firstName} {c.lastName}</option>)}</select></label>
  <IdentityEntry key={entryKey} value={identity} update={setIdentity} busy={busy||scanBusy} onScan={setScanBusy}/>
  <div className="grid gap-4 sm:grid-cols-2"><label>Téléphone du client<input className="input" type="tel" autoComplete="tel" disabled={busy} value={phone} onChange={e=>setPhone(e.target.value)}/></label>
  <label>Email<input className="input" type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label></div>
+ {!clientId&&<button type="button" disabled={busy||scanBusy} onClick={()=>void storeClient()} className="guided-button guided-button-secondary">Enregistrer la fiche client</button>}
+ {clientNotice&&<p role="status" className="text-sm">{clientNotice}</p>}
  </div>
  <div className="guided-panel space-y-4"><h3 className="guided-panel-heading"><Layers3 size={20}/> Titres fonciers</h3>
  {titles.map((t,i)=>{
@@ -280,6 +311,7 @@ export default function GuidedRequest({clients,showSummary}:{clients:Client[];sh
  {cpp.trim()&&<label>Combien avez-vous demandé au client en frais de service (DH) ?
  <input ref={feeInput} className="input" type="text" inputMode="decimal" maxLength={11} disabled={busy} value={fee} onChange={e=>setFee(e.target.value)} required/>
  </label>}
+ <CustomerFollowUp value={customer} update={setCustomer} disabled={busy||scanBusy}/>
  <button disabled={busy||scanBusy||!cpp.trim()||duplicateKeys.length>0} className="guided-button guided-button-primary">{busy?'Enregistrement…':'Enregistrer le dossier'} <ArrowRight size={16}/></button>
  {registerMessage&&!registerMessage.startsWith('Dossier enregistré')&&<p className="text-sm text-red-700" role="alert">{registerMessage}</p>}
  </form>

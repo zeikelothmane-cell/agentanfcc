@@ -4,6 +4,9 @@ import { amount, businessDate, normalizeCpp, normalizePhone, serviceOptions, ser
 import { supabase } from './session'
 import { titleKey } from './titleImport'
 import useCppTracking, { TrackingFavourite } from './CppTracking'
+import CustomerFollowUp from './CustomerFollowUp'
+import WhatsAppDelivery from './WhatsAppDelivery'
+import {customerFollowUpFields,whatsappNumber,type CustomerFollowUp as FollowUp,type PaymentStatus,type DeliveryChannel} from './customerDelivery'
 
 type Entry = {
   id: string
@@ -15,6 +18,10 @@ type Entry = {
   service: AncfccService
   title_keys: string[]
   service_fee: number
+  customer_payment_status: PaymentStatus|null
+  customer_due: number|null
+  delivery_channel: DeliveryChannel|null
+  whatsapp_sent_at: string|null
 }
 type Summary = { period: string; service: AncfccService; dossiers: number; fees: number }
 type Period = 'all' | 'day' | 'month' | 'year'
@@ -32,8 +39,8 @@ function titleLabel(key: string) {
   return key
 }
 
-function DossierCard({ entry, deleting, onFollow, onEdit, onRemove }: {
-  entry: Entry; deleting: boolean; onFollow: () => void; onEdit: () => void; onRemove: () => void
+function DossierCard({ entry, deleting, onFollow, onEdit, onRemove, onShare }: {
+  entry: Entry; deleting: boolean; onFollow: () => void; onEdit: () => void; onRemove: () => void; onShare: () => void
 }) {
   const name = [entry.first_name, entry.last_name].filter(Boolean).join(' ')
   const initials = [entry.first_name, entry.last_name].map(value => Array.from(value.trim())[0]).join('').toUpperCase()
@@ -61,8 +68,15 @@ function DossierCard({ entry, deleting, onFollow, onEdit, onRemove }: {
           <dd><ul>{entry.title_keys.map(key => <li key={key}>{titleLabel(key)}</li>)}</ul></dd>
         </div>}
       </dl>
+      {(entry.customer_payment_status||entry.delivery_channel)&&<div className="flex flex-wrap gap-2 px-4 pb-3 text-xs font-medium">
+        {entry.customer_payment_status==='on_account'&&entry.customer_due!==null&&<span className="rounded-lg bg-amber-100 px-2 py-1 text-amber-900">À encaisser : {amount(Number(entry.customer_due))}</span>}
+        {entry.customer_payment_status==='paid'&&<span className="rounded-lg bg-emerald-100 px-2 py-1 text-emerald-900">Encaissé</span>}
+        {entry.delivery_channel==='pickup'&&<span className="rounded-lg bg-slate-100 px-2 py-1">Retrait sur place</span>}
+        {entry.delivery_channel==='whatsapp'&&<span className="rounded-lg bg-emerald-100 px-2 py-1 text-emerald-900">{entry.whatsapp_sent_at?'WhatsApp · envoyé':'À envoyer par WhatsApp'}</span>}
+      </div>}
       <footer className="dossier-actions">
         <button type="button" className="dossier-follow" onClick={onFollow}>Suivre CPP <ArrowUpRight size={17} aria-hidden="true"/></button>
+        {entry.delivery_channel==='whatsapp'&&!entry.whatsapp_sent_at&&<button type="button" className="dossier-edit" onClick={onShare}>Préparer WhatsApp</button>}
         <button type="button" className="dossier-edit" onClick={onEdit}><Pencil size={15} aria-hidden="true"/> Modifier</button>
         <button type="button" className="dossier-remove" disabled={deleting} onClick={onRemove} aria-label={'Supprimer le dossier de ' + name} title="Supprimer">
           <Trash2 size={16} aria-hidden="true"/>
@@ -86,6 +100,8 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
   const [date, setDate] = useState(businessDate)
   const [period, setPeriod] = useState<Period>(defaultPeriod)
   const [page, setPage] = useState(0)
+  const [filter, setFilter] = useState<'all'|'due'|'whatsapp'>('all')
+  const [sharing,setSharing] = useState<Entry|null>(null)
   const [entries, setEntries] = useState<Entry[]>([])
   const [summary, setSummary] = useState<Summary[]>([])
   const [busy, setBusy] = useState(true)
@@ -104,7 +120,9 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
     setError(false)
     const [start, end] = dateRange(date, period)
     let query = supabase.from('ancfcc_service_register')
-      .select('id,business_date,first_name,last_name,phone,cpp,service,service_fee,title_keys', { count: 'exact' })
+      .select('id,business_date,first_name,last_name,phone,cpp,service,service_fee,title_keys,customer_payment_status,customer_due,delivery_channel,whatsapp_sent_at', { count: 'exact' })
+    if (mode==='manage'&&filter==='due') query=query.eq('customer_payment_status','on_account')
+    if (mode==='manage'&&filter==='whatsapp') query=query.eq('delivery_channel','whatsapp').is('whatsapp_sent_at',null)
     if (period !== 'all') query = query.gte('business_date', start).lt('business_date', end)
     const history = mode === 'summary' ? Promise.resolve(null) : query
       .order('created_at', { ascending: false }).order('id', { ascending: false })
@@ -127,7 +145,7 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
     }).catch(() => { if (active) setError(true) })
       .finally(() => { if (active) setBusy(false) })
     return () => { active = false }
-  }, [date, period, page, revision, change, mode])
+  }, [date, period, page, revision, change, mode, filter])
 
   async function remove(entry: Entry) {
     if (!supabase || deleting || !window.confirm(`Supprimer définitivement le dossier CPP ${entry.cpp} ?`)) return
@@ -145,6 +163,18 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
     }
   }
 
+  async function markWhatsAppSent(entry:Entry){
+    if(!supabase)return false
+    const at=new Date().toISOString()
+    const {data,error}=await supabase.from('ancfcc_service_register').update({whatsapp_sent_at:at})
+      .eq('id',entry.id).eq('delivery_channel','whatsapp').eq('phone',entry.phone).eq('service',entry.service)
+      .is('whatsapp_sent_at',null).select('id').maybeSingle()
+    if(error||!data)return false
+    setSharing(old=>old?.id===entry.id?{...old,whatsapp_sent_at:at}:old)
+    setChange(old=>old+1)
+    return true
+  }
+
   const fees = summary.reduce((sum, row) => sum + Math.round(Number(row.fees) * 100), 0) / 100
   const byPeriod = new Map<string, { count: number; cents: number }>()
   for (const row of summary) {
@@ -157,6 +187,9 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
     <div className={mode === 'manage' ? 'dossier-toolbar' : 'space-y-3'}>
     <h2 className="text-lg font-bold">{mode==='manage' ? 'Dossiers enregistrés' : 'Historique et frais de service'}</h2>
     {mode==='manage' && <TrackingFavourite/>}
+    {mode==='manage' && <label>Suivi client<select className="input" value={filter} onChange={e=>{setFilter(e.target.value as typeof filter);setPage(0)}}>
+      <option value="all">Tous les dossiers</option><option value="due">À encaisser</option><option value="whatsapp">WhatsApp à envoyer</option>
+    </select></label>}
     {notice && <p role="status">{notice}</p>}
     {actionError && <p role="alert">{actionError}</p>}
     <div className="grid gap-3 sm:grid-cols-2">
@@ -186,7 +219,7 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
       </table>}
       {mode==='manage' && (entries.length > 0 ? <ul className="dossier-grid">
         {entries.map(entry => <DossierCard key={entry.id} entry={entry} deleting={deleting}
-          onFollow={()=>follow(entry.cpp)} onEdit={()=>setEditing(entry)} onRemove={()=>void remove(entry)}/>)}
+          onFollow={()=>follow(entry.cpp)} onEdit={()=>setEditing(entry)} onRemove={()=>void remove(entry)} onShare={()=>setSharing(entry)}/>)}
       </ul> : <div className="dossier-empty">
         <FolderOpen size={26} aria-hidden="true"/>
         <h3>Aucun dossier sur cette période</h3>
@@ -204,6 +237,8 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
         <button type="button" disabled={(page + 1) * pageSize >= total} onClick={() => setPage(page + 1)}>Suivant</button>
       </div>}
     </>}
+    {sharing&&<WhatsAppDelivery name={sharing.first_name+' '+sharing.last_name} phone={sharing.phone} service={sharing.service}
+      sent={!!sharing.whatsapp_sent_at} onClose={()=>setSharing(null)} onConfirmSent={()=>markWhatsAppSent(sharing)}/>}
     {editing && <EditDossier entry={editing} close={()=>setEditing(null)} saved={()=>{
       setEditing(null)
       setChange(value=>value+1)
@@ -218,6 +253,7 @@ function EditDossier({ entry, close, saved }: { entry: Entry; close: () => void;
     catch { return key }
   }).join('\n'))
   const [fee, setFee] = useState(String(entry.service_fee))
+  const [customer,setCustomer]=useState<FollowUp>({payment:entry.customer_payment_status||'',due:entry.customer_due===null?'':String(entry.customer_due),delivery:entry.delivery_channel||''})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function submit(event: React.FormEvent) {
@@ -238,12 +274,17 @@ function EditDossier({ entry, close, saved }: { entry: Entry; close: () => void;
     }
     const keys = lines.map(([office, number, index, special = '']) => titleKey({ office, number, index, special }))
     if (new Set(keys).size !== keys.length) { setError('Un titre apparaît plusieurs fois dans ce dossier.'); return }
+    let followUp:ReturnType<typeof customerFollowUpFields>
+    try{followUp=customerFollowUpFields(customer)}catch(e){setError((e as Error).message);return}
+    if(customer.delivery==='whatsapp'&&!whatsappNumber(phone)){setError('Vérifiez le numéro WhatsApp.');return}
     setBusy(true)
     setError('')
     try {
       const { data, error } = await supabase.from('ancfcc_service_register').update({
         first_name: values.first_name.trim(), last_name: values.last_name.trim(), phone, cpp,
         service: values.service, service_fee: Number(price), title_keys: keys,
+        ...followUp,
+        ...(customer.delivery!=='whatsapp'||phone!==entry.phone||values.service!==entry.service?{whatsapp_sent_at:null}:{}),
       }).eq('id', entry.id).select('id').maybeSingle()
       if (error?.code === '23505') { setError('Un titre est déjà enregistré pour ce service à la date du dossier.'); return }
       if (error || !data) throw new Error()
@@ -262,6 +303,7 @@ function EditDossier({ entry, close, saved }: { entry: Entry; close: () => void;
         </select></label>
         <label>Frais de service (DH)<input className="input" required inputMode="decimal" value={fee} onChange={e=>setFee(e.target.value)}/></label>
       </div>
+      <CustomerFollowUp value={customer} update={setCustomer} disabled={busy}/>
       <label>Titres fonciers<textarea className="input" rows={4} required value={titles} onChange={e=>setTitles(e.target.value)}/></label>
       <p className="text-xs text-slate-600">Une ligne par titre. Bureau / numéro / indice / indice spécial (facultatif).</p>
       {error && <p role="alert">{error}</p>}
