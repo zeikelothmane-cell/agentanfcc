@@ -38,31 +38,71 @@ const sounds: Record<string,string> = {
   n:'ن', p:'ب', q:'ق', r:'ر', s:'س', t:'ت', v:'ف', w:'و', x:'كس', y:'ي',
   z:'ز', a:'ا', i:'ي', u:'و', o:'و', e:'', '3':'ع', '7':'ح', '9':'ق',
 }
-function spell(word:string):string {
+function spell(word:string,mode:'default'|'open-e'|'close-e'|'gaf'='default'):string {
   if (Object.hasOwn(known,word)) return known[word]
-  if (word.length>4 && /^(el|al)/.test(word)) return 'ال'+spell(word.slice(2))
+  if (word.length>4 && /^(el|al)/.test(word)) return 'ال'+spell(word.slice(2),mode)
   let result=''
   for(let i=0;i<word.length;i++){
     const pair=word.slice(i,i+2)
     if (pair.length===2 && Object.hasOwn(sounds,pair)) { result+=sounds[pair]; i++; continue }
     const letter=word[i]
     if (i===0 && /[aeiou]/.test(letter)) result+=/[ei]/.test(letter)?'إ':'أ'
+    else if (letter==='e' && i>0 && i+1<word.length && /[bcdfghjklmnpqrstvwxyz]/.test(word[i-1]) && /[bcdfghjklmnpqrstvwxyz]/.test(word[i+1]) && mode!=='default' && mode!=='gaf') result+=mode==='open-e'?'ا':'ي'
+    else if(letter==='g' && mode==='gaf')result+='ݣ'
     else if (letter==='c' && /[eiy]/.test(word[i+1]||' ')) result+='س'
     else if (i===0 || letter!==word[i-1]) result+=sounds[letter]??letter
   }
   return result
 }
-export function suggestArabic(name:string):string {
+function splitName(name:string):string[] {
   const normalized=name.trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
-  if (!normalized || !/^[a-z379 '’-]+$/.test(normalized)) return ''
+  if (!normalized || !/^[a-z379 '’-]+$/.test(normalized)||!/[a-z]/.test(normalized)||normalized.length>120) return []
   const words=normalized.split(/[\s'’-]+/).filter(Boolean)
-  const parts:string[]=[]
+  const groups:string[]=[]
   for(let i=0;i<words.length;){
     // Join only established compound names, not arbitrary neighbouring words.
     let span=Math.min(3,words.length-i)
     while(span>1&&!Object.hasOwn(known,words.slice(i,i+span).join('')))span--
-    parts.push(spell(words.slice(i,i+span).join('')))
+    groups.push(words.slice(i,i+span).join(''))
     i+=span
   }
-  return parts.join(' ').replace(/(^| )ال (?=\S)/g,'$1ال')
+  return groups
+}
+const joinArabic=(parts:string[])=>parts.join(' ').replace(/(^| )ال (?=\S)/g,'$1ال')
+
+export function suggestArabic(name:string):string {
+  return joinArabic(splitName(name).map(word=>spell(word)))
+}
+
+const familiarVariants:Record<string,readonly string[]>={
+  'أحمد':['احمد'],'أمين':['امين'],'أمينة':['امينة'],'إيمان':['ايمان'],
+  'إدريس':['ادريس'],'إلياس':['الياس'],'إلهام':['الهام'],'إكرام':['اكرام'],
+  'أيوب':['ايوب'],'أنس':['انس'],'أسماء':['اسماء'],'عائشة':['عايشة'],
+  'آيت':['ايت'],'عبد الرحمن':['عبدالرحمن'],'عبد الكريم':['عبدالكريم'],
+  'عبد الله':['عبدالله'],'عبد اللطيف':['عبداللطيف'],'نور الدين':['نورالدين'],
+  'صلاح الدين':['صلاحالدين'],'بدر الدين':['بدرالدين'],
+}
+
+export function arabicSpellingOptions(name:string):string[]{
+  const latin=splitName(name)
+  if(!latin.length)return []
+  const parts=latin.map(word=>spell(word))
+  const variants=new Set([joinArabic(parts)])
+  // Change no more than one name component at a time. Dictionary spellings
+  // outrank approximations; unseen names can have different vowel readings.
+  const choices=latin.map((word,i)=>[
+    ...(familiarVariants[parts[i]]||[]),
+    ...(!Object.hasOwn(known,word)&&word.length>=4?[
+      spell(word,'open-e'),spell(word,'close-e'),spell(word,'gaf'),
+    ]:[]),
+  ])
+  for(let j=0;j<4&&variants.size<4;j++){
+    for(const [i,alternatives] of choices.entries()){
+      const variant=alternatives[j]
+      if(!variant||variant===parts[i])continue
+      variants.add(joinArabic(parts.map((part,k)=>k===i?variant:part)))
+      if(variants.size>=4)break
+    }
+  }
+  return [...variants].filter(Boolean)
 }
