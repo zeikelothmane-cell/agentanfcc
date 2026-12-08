@@ -80,7 +80,7 @@ export async function recognizeCard(image:HTMLCanvasElement,side:'front'|'back',
       await language(lang,target==='address'?PSM.SINGLE_BLOCK:PSM.SINGLE_LINE)
       step(target==='address'?'back-address':target==='cin'?'front-cin':lang==='ara'?'front-ar':'front-fr','Lecture de la zone sélectionnée')
       const data=await read(image)
-      const clean=target==='address'?cleanPrintedAddress(data.text):target==='cin'?data.text.trim().replace(/\s/g,''):cleanPrintedName(data.text,lang==='ara'?'ara':'fra')
+      const clean=target==='address'?cleanPrintedAddress(data.text):target==='cin'?readIdentity(data.text).cin:cleanPrintedName(data.text,lang==='ara'?'ara':'fra')
       if(data.confidence>=50&&clean&&(target!=='cin'||/^[A-Z]{1,2}\d{4,8}$/.test(clean)))fields[target]=clean
     }else if(options.framed){
       model=side==='front'
@@ -97,7 +97,10 @@ export async function recognizeCard(image:HTMLCanvasElement,side:'front'|'back',
           if(value&&data.confidence>=53){
             copy({[key]:value},['firstAr','lastAr'])
             const line=data.positioned[0]
-            if(line)anchors[i===0?'first':'last']=row.y+row.h*(line.bbox.y0+line.bbox.y1)/(2*source.height)
+            if(line){
+              const y=row.y+row.h*(line.bbox.y0+line.bbox.y1)/(2*source.height)
+              if(y>=(i===0?.208:.335)&&y<=(i===0?.335:.446))anchors[i===0?'first':'last']=y
+            }
           }
         }
 
@@ -121,7 +124,7 @@ export async function recognizeCard(image:HTMLCanvasElement,side:'front'|'back',
           const anchor=anchors[key]
           // If OCR found an ambiguous line, do not read it a second time as a
           // different field. An anchored single-line read only covers this row.
-          if(anchor===undefined)continue
+          if(anchor===undefined||anchors.first===undefined||anchors.last===undefined)continue
           const expected=anchor+.027
           const other=anchors[i===0?'last':'first']
           const half=other===undefined?.039:Math.min(.048,Math.abs(anchor-other)*.44)

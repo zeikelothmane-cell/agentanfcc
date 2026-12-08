@@ -10,3 +10,6 @@ it('never shifts a legible second line into the first slot',()=>{
 it('does not guess which slot when a reading is between the two rows',()=>{
  expect(placeLatinNames([{value:'AMBIGU',y:.333,confidence:90}],{first:.25,last:.36})).toEqual({})
 })
+it('leaves a lone French line unassigned when Arabic anchors are unreliable',()=>{
+ expect(placeLatinNames([{value:'AMINE',y:.363,confidence:92}],{first:.213})).toEqual({})
+})

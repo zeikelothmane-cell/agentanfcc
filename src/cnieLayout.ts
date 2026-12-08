@@ -16,5 +16,6 @@ export function placeLatinNames(
  }
  const first=best(expectedFirst,lastY),last=best(lastY,expectedFirst)
  if(first&&last&&first.y>=last.y)return {}
+ if(!(first&&last)&&(anchors.first===undefined||anchors.last===undefined))return {}
  return {...(first?{first:first.value}:{}),...(last?{last:last.value}:{})}
 }
