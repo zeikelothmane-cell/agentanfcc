@@ -2,6 +2,7 @@ import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { mergeScan } from './identity'
 import type {IdentityFields} from './identity'
 import CardCapture from './CardCapture'
+import {arabicSpellingOptions} from './arabicName'
 import {arabicValues,editIdentity,type Identity} from './identityEntryState'
 export {emptyIdentity,arabicValues,type Identity} from './identityEntryState'
 
@@ -44,9 +45,16 @@ export default function IdentityEntry({value,update,busy}:Props){
       {(['last','first'] as const).map(key=>{
         const ar=key==='last'?'lastAr':'firstAr'
         const label=key==='last'?'Nom':'Prénom'
+        const options=value[ar]===''?[]:arabicSpellingOptions(value[key])
         return <div key={key} className="space-y-2"><label className="block">{label} en français {readFields.includes(key)&&<small className="text-amber-700">· Lu sur la carte, à vérifier</small>}<input className="input" value={value[key]} onChange={e=>edit(key,e.target.value)}/></label>
           <label className="block">{label} en arabe {readFields.includes(ar)&&<small className="text-amber-700">· Lu sur la carte, à vérifier</small>}<input dir="rtl" lang="ar" className="input" value={arabic[ar]} onChange={e=>edit(ar,e.target.value)}/></label>
           {value[ar]===null && arabic[ar]&&<small>Suggestion automatique, à vérifier sur la CIN</small>}
+          {options.length>1&&<div role="group" aria-label={'Orthographes proposées : '+label.toLowerCase()} className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-slate-600">Autres écritures :</span>
+            {options.map(option=><button type="button" key={option} dir="rtl" lang="ar" aria-pressed={arabic[ar]===option}
+              className={'min-h-11 rounded-lg border px-3 py-1 text-sm '+(arabic[ar]===option?'border-forest bg-forest text-white':'border-slate-300 bg-white text-slate-900')}
+              onClick={()=>edit(ar,option)}>{option}</button>)}
+          </div>}
           {value[ar]!==null && value[key].trim()&&<button className="block text-xs underline" type="button" onClick={()=>suggest(ar)}>{value[ar]?'Reproposer en arabe':'Proposer en arabe'}</button>}
         </div>
       })}
