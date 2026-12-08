@@ -5,6 +5,8 @@ import GuidedRequest from './GuidedRequest'
 import ServiceRegister from './ServiceRegister'
 import { StudioBrand } from './StudioVisual'
 import { api } from './api'
+import GuidedDialog from './GuidedDialog'
+import PasswordForm from './PasswordForm'
 import CreateOperator from './CreateOperator'
 import type { AccountRole } from './AuthGate'
 import type { Client } from './types'
@@ -20,6 +22,7 @@ const navigation = [
 export default function App({ onSignOut, role }: { onSignOut: () => void; role: AccountRole }) {
   const [section, setSection] = useState<typeof navigation[number]['id']>('dashboard')
   const isAdmin = role === 'admin'
+  const [passwordOpen, setPasswordOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [clientModal, setClientModal] = useState<{ client: Client | null } | null>(null)
   const [clients, setClients] = useState<Client[]>([])
@@ -63,7 +66,10 @@ export default function App({ onSignOut, role }: { onSignOut: () => void; role: 
           {navigation.filter(item=>item.id!=='finance'||isAdmin).map(item => <button type="button" key={item.id} onClick={()=>navigate(item.id)}
             aria-current={section===item.id?'page':undefined}><item.icon size={16} aria-hidden="true"/>{item.label}</button>)}
         </nav>
-        <button type="button" className="studio-signout" onClick={onSignOut}>Déconnexion</button>
+        <div className="flex flex-wrap items-center gap-1">
+          <button type="button" className="studio-signout" onClick={()=>setPasswordOpen(true)}>Changer le mot de passe</button>
+          <button type="button" className="studio-signout" onClick={onSignOut}>Déconnexion</button>
+        </div>
       </div>
     </header>
     <main className="studio-main">
@@ -109,6 +115,9 @@ export default function App({ onSignOut, role }: { onSignOut: () => void; role: 
         </>}
       </div>
     </main>
+    {passwordOpen && <GuidedDialog title="Changer le mot de passe" onCancel={()=>setPasswordOpen(false)}>
+      <div className="mt-4"><PasswordForm recovery={false} onDone={()=>setPasswordOpen(false)} onCancel={()=>setPasswordOpen(false)}/></div>
+    </GuidedDialog>}
     {clientModal && <ClientModal client={clientModal.client} onClose={()=>setClientModal(null)} onCreated={async()=>{
       setClientModal(null)
       await refreshClients()
