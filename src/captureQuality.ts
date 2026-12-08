@@ -31,6 +31,6 @@ export function inspectFrame(luma:Uint8Array,width:number,height:number,box:Fram
     total++;light+=luma[k]
     if(previous)motion+=Math.abs(luma[k]-previous[k])
   }
-  const bright=total>0&&light/total>=55&&light/total<=246
+  const bright=total>0&&light/total>=55
   return {framed:bright&&[0,1].every(side=>edge(true,side)&&edge(false,side)),steady:!!previous&&total>0&&motion/total<5.5}
 }
