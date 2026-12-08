@@ -1,6 +1,7 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { mergeScan } from './identity'
-import { recognizeCard, type ScanTarget } from './cinOcr'
+import { recognizeCard } from './cinOcr'
+import type {IdentityFields} from './identity'
 import CardCapture from './CardCapture'
 import { suggestArabic } from './arabicName'
 
@@ -11,46 +12,42 @@ export function arabicValues(value:Identity) {
 }
 type Props = {value:Identity; update:Dispatch<SetStateAction<Identity>>; busy:boolean; onScan:(active:boolean)=>void}
 export default function IdentityEntry({value,update,busy,onScan}:Props){
-  const [mode,setMode]=useState<'keyboard'|'scan'>('keyboard')
+  const [showScanner,setShowScanner]=useState(false)
   const [notice,setNotice]=useState('')
-  const [side,setSide]=useState<'front'|'back'>('front')
   const scanning=useRef(false)
   const edited=useRef(new Set<string>())
   const [readFields,setReadFields]=useState<string[]>([])
   const arabic=arabicValues(value)
   const edit=(key:keyof Identity,text:string)=>{edited.current.add(key);update(old=>({...old,[key]:text}))}
-  async function scan(canvas:HTMLCanvasElement,side:'front'|'back',target:ScanTarget){
+  async function scan(front:HTMLCanvasElement,back:HTMLCanvasElement){
     if(scanning.current)return
-    scanning.current=true;onScan(true)
-    setNotice('Chargement du lecteur de CIN… La première lecture peut prendre un moment.')
-    try {
-      const result=await recognizeCard(canvas,side,target,setNotice)
-      const permitted = side==='front' ? (['last','first','lastAr','firstAr','cin'] as const) : (['address'] as const)
-      const fields:typeof result.fields={}
-      for(const key of permitted)if(result.fields[key])fields[key]=result.fields[key]
-      if(target!=='auto')edited.current.delete(target)
-      const keys=Object.keys(fields).filter(k=>!edited.current.has(k))
+    setShowScanner(false);scanning.current=true;onScan(true)
+    const fields:Partial<IdentityFields>={}
+    let failures=0
+    for(const [side,canvas] of [['front',front],['back',back]] as const){
+      const label=side==='front'?'Recto':'Verso'
+      setNotice(label+' : lecture en cours…')
+      try{
+        const result=await recognizeCard(canvas,side,'auto',message=>setNotice(label+' : '+message))
+        const permitted=side==='front'?(['last','first','lastAr','firstAr','cin'] as const):(['address'] as const)
+        for(const key of permitted)if(result.fields[key])fields[key]=result.fields[key]
+      }catch{failures++}
+    }
+    const keys=Object.keys(fields).filter(k=>!edited.current.has(k))
+    if(Object.keys(fields).length){
       update(old=>mergeScan(old,fields,edited.current))
       setReadFields(old=>[...new Set([...old,...keys])])
-      if(target==='auto'&&side==='front'&&Object.keys(fields).length)setSide('back')
-      const protectedCount=Object.keys(fields).length-keys.length
-      setNotice(keys.length
-        ? `${keys.length} champ(s) rempli(s) depuis le ${side==='front'?'recto':'verso'}. Comparez les valeurs à la photo. ${protectedCount?'Vos corrections manuelles ont été conservées.':''}`
-        : 'Aucune nouvelle valeur suffisamment lisible. Recadrez un champ avec « Relire un champ » ou corrigez-le au clavier.')
-    } catch {setNotice('Lecture impossible. Vérifiez la connexion pour charger le lecteur, puis réessayez avec une photo nette au format JPG ou PNG.')}
-    finally {scanning.current=false;onScan(false)}
+    }
+    setNotice(keys.length?keys.length+' champ(s) rempli(s). Vérifiez les valeurs et complétez les champs manquants.'
+      :failures?'Lecture impossible. Réessayez avec des photos nettes ou complétez le formulaire au clavier.'
+      :'Aucune nouvelle valeur à remplir. Vous pouvez refaire le scan ou compléter le formulaire au clavier.')
+    scanning.current=false;onScan(false)
   }
   return <fieldset disabled={busy} className="space-y-3"><legend className="font-semibold">Identité du client</legend>
-    <div className="flex flex-wrap gap-2">{(['keyboard','scan'] as const).map(m=><button key={m} type="button" aria-pressed={mode===m} onClick={()=>setMode(m)} className={'rounded-lg border px-4 py-2 '+(mode===m?'bg-forest text-white':'bg-white')}>{m==='keyboard'?'Saisir au clavier':'Scanner la CIN'}</button>)}</div>
-    {mode==='scan'&&<div className="space-y-3">
-      <p className="text-sm text-slate-600">Photographiez les deux faces à plat, sans reflet. Les champs reconnus se remplissent automatiquement. Les photos restent dans ce navigateur et ne sont pas enregistrées dans le dossier.</p>
-      <div className="flex flex-wrap gap-2" aria-label="Face de la carte">
-        <button type="button" className="rounded-lg border px-3 py-2 aria-pressed:bg-forest aria-pressed:text-white" aria-pressed={side==='front'} onClick={()=>setSide('front')}>1. Recto</button>
-        <button type="button" className="rounded-lg border px-3 py-2 aria-pressed:bg-forest aria-pressed:text-white" aria-pressed={side==='back'} onClick={()=>setSide('back')}>2. Verso</button>
-      </div>
-      <p className="text-sm">{side==='front'?'Scannez le côté avec le nom et le numéro de CIN.':'Retournez la carte et ouvrez la caméra pour lire l’adresse.'}</p>
-      <CardCapture key={side} side={side} busy={busy} onRead={scan}/>
-    </div>}
+    <div className="flex flex-wrap gap-2">
+      <button type="button" aria-haspopup="dialog" onClick={()=>setShowScanner(true)} className="rounded-lg bg-forest px-4 py-2 text-white">Scanner la CIN</button>
+    </div>
+    {showScanner&&<CardCapture onClose={()=>setShowScanner(false)} onRead={(front,back)=>void scan(front,back)}/>}
     <p role="status" className="text-sm">{notice}</p>
     <div className="grid gap-3 sm:grid-cols-2">
       {(['last','first'] as const).map(key=>{
