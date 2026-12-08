@@ -10,7 +10,7 @@ import ServiceRegister from './ServiceRegister'
 import { duplicateTitle, titleKey } from './titleImport'
 import { amount, businessDate, normalizeCpp, normalizePhone, officialUrl, serviceOptions, services, type AncfccService } from './ancfccServices'
 type Title = { office: string; number: string; index: string; special: string }
-type Saved = {service:AncfccService;phone:string|null;last_fr:string|null;first_fr:string|null;identity_number:string|null;id:string;client_id:string;last_ar:string;first_ar:string;address:string;email:string;titles:Title[];step:number;cpp:string;updated_at:string}
+type Saved = {service:AncfccService;phone:string|null;last_fr:string|null;first_fr:string|null;identity_number:string|null;id:string;client_id:string|null;last_ar:string;first_ar:string;address:string;email:string;titles:Title[];step:number;cpp:string;updated_at:string}
 const emptyTitle = (): Title => ({office:'',number:'',index:'',special:''})
 const steps = ['Préparer le formulaire','Vérifier les titres sur le portail','Valider le téléphone sur le portail','Payer sur la page bancaire','Conserver le reçu et le CPP','Attendre le SMS de disponibilité','Suivre et télécharger le certificat']
 export default function GuidedRequest({clients}:{clients:Client[]}) {
@@ -59,13 +59,13 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
   setSaved((data||[]) as Saved[])
  }
  useEffect(()=>{void load()},[])
- function openCase(d:Saved){fillIdentity(d.client_id,d);setId(d.id);setClientId(d.client_id);setEmail(d.email);setTitles(d.titles.length?d.titles.map(title=>normalizeTitle(title,d.service)):[emptyTitle()]);setStep(d.step);setCpp(d.cpp||'');setFee('');setService(d.service||'property');setRegisterMessage('');setMessage('Dossier chargé')}
+ function openCase(d:Saved){fillIdentity(d.client_id??'',d);setId(d.id);setClientId(d.client_id??'');setEmail(d.email);setTitles(d.titles.length?d.titles.map(title=>normalizeTitle(title,d.service)):[emptyTitle()]);setStep(d.step);setCpp(d.cpp||'');setFee('');setService(d.service||'property');setRegisterMessage('');setMessage('Dossier chargé')}
  function reset(){fillIdentity('');setId('');setClientId('');setEmail('');setTitles([emptyTitle()]);setStep(0);setCpp('');setFee('');setService('property');setRegisterMessage('');setMessage('Nouveau dossier')}
  async function save(){
-  if(!supabase||!clientId||busy)return
+  if(!supabase||(!clientId&&!id)||busy)return
   setBusy(true);setMessage('')
   try{
-   const payload={client_id:clientId,last_fr:identity.last,first_fr:identity.first,identity_number:identity.cin,last_ar:lastAr,first_ar:firstAr,address,email,titles,step,cpp,service,phone,updated_at:new Date().toISOString()}
+   const payload={client_id:clientId||null,last_fr:identity.last,first_fr:identity.first,identity_number:identity.cin,last_ar:lastAr,first_ar:firstAr,address,email,titles,step,cpp,service,phone,updated_at:new Date().toISOString()}
    const result=id?await supabase.from('guided_cases').update(payload).eq('id',id).select().single():await supabase.from('guided_cases').insert(payload).select().single()
    if(result.error)throw result.error
    setId(result.data.id);await load();setMessage('Dossier enregistré')
@@ -119,6 +119,18 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
    setBusy(false)
   }
  }
+ async function removeDraft(){
+  if(!supabase||!id||busy||!window.confirm('Supprimer définitivement ce brouillon ?'))return
+  setBusy(true)
+  try{
+   const {data,error}=await supabase.from('guided_cases').delete().eq('id',id).select('id').maybeSingle()
+   if(error||!data)throw new Error()
+   reset()
+   await load()
+   setMessage('Brouillon supprimé.')
+  }catch{setMessage('Suppression du brouillon impossible.')}
+  finally{setBusy(false)}
+ }
  function fillIdentity(value:string,snapshot?:Saved){
   const c=clients.find(c=>c.id===value)
   setPhone(snapshot?.phone??c?.phone??'')
@@ -137,7 +149,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  {serviceOptions.map(option=><option key={option} value={option}>{services[option].label} · {amount(services[option].fee)} ANCFCC</option>)}
  </select></label>
  <button disabled={busy||scanBusy} onClick={reset} className="rounded-lg border p-2">Nouveau dossier</button>
- <label>Dossiers enregistrés<select disabled={busy||scanBusy} className="input" value={id} onChange={e=>{const d=saved.find(x=>x.id===e.target.value);if(d)openCase(d);else reset()}}><option value="">Nouveau dossier</option>{saved.map(d=><option key={d.id} value={d.id}>{clients.find(c=>c.id===d.client_id)?.lastName||'Client'} · {d.titles.map(t=>t.number+'/'+t.index).join(', ')} · {new Date(d.updated_at).toLocaleDateString()}</option>)}</select></label>
+ <label>Dossiers enregistrés<select disabled={busy||scanBusy} className="input" value={id} onChange={e=>{const d=saved.find(x=>x.id===e.target.value);if(d)openCase(d);else reset()}}><option value="">Nouveau dossier</option>{saved.map(d=><option key={d.id} value={d.id}>{d.last_fr||clients.find(c=>c.id===d.client_id)?.lastName||'Client'} · {d.titles.map(t=>t.number+'/'+t.index).join(', ')} · {new Date(d.updated_at).toLocaleDateString()}</option>)}</select></label>
  <label>Client<select className="input" value={clientId} disabled={scanBusy||busy} onChange={e=>{setId('');setClientId(e.target.value);fillIdentity(e.target.value);setEmail('');setTitles([emptyTitle()]);setCpp('');setFee('');setRegisterMessage('');setStep(0)}}><option value="">Choisir un client</option>{clients.map(c=><option key={c.id} value={c.id}>{c.firstName} {c.lastName}</option>)}</select></label>
  <IdentityEntry key={entryKey} value={identity} update={setIdentity} busy={busy||scanBusy} onScan={setScanBusy}/>
  <label>Téléphone du client<input className="input" type="tel" autoComplete="tel" disabled={busy} value={phone} onChange={e=>setPhone(e.target.value)}/></label>
@@ -187,7 +199,8 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  {registerMessage&&!registerMessage.startsWith('Dossier enregistré')&&<p role="alert">{registerMessage}</p>}
  </form>
  <a href="https://www.ancfcc.gov.ma/" target="_blank" rel="noopener noreferrer" className="block text-forest underline">Portail officiel — rubrique Suivre</a>
- <button disabled={busy||scanBusy||!clientId} onClick={save} className="w-full rounded-xl bg-forest p-3 text-white disabled:opacity-50">{busy?'Enregistrement…':'Enregistrer le brouillon'}</button>
+ <button disabled={busy||scanBusy||(!clientId&&!id)} onClick={save} className="w-full rounded-xl bg-forest p-3 text-white disabled:opacity-50">{busy?'Enregistrement…':'Enregistrer le brouillon'}</button>
+ {id&&<button type="button" disabled={busy||scanBusy} className="text-red-700 underline" onClick={()=>void removeDraft()}>Supprimer le brouillon</button>}
  <p role="status">{message}</p>
  </div>
  <ServiceRegister revision={revision}/>

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { amount, businessDate, serviceOptions, services, type AncfccService } from './ancfccServices'
+import { amount, businessDate, normalizeCpp, normalizePhone, serviceOptions, services, type AncfccService } from './ancfccServices'
 import { supabase } from './session'
+import { titleKey } from './titleImport'
+import useCppTracking, { TrackingFavourite } from './CppTracking'
 
 type Entry = {
   id: string
@@ -10,10 +12,11 @@ type Entry = {
   phone: string
   cpp: string
   service: AncfccService
+  title_keys: string[]
   service_fee: number
 }
 type Summary = { period: string; service: AncfccService; dossiers: number; fees: number }
-type Period = 'day' | 'month' | 'year'
+type Period = 'all' | 'day' | 'month' | 'year'
 const pageSize = 25
 
 function dateRange(date: string, period: Period) {
@@ -24,40 +27,70 @@ function dateRange(date: string, period: Period) {
   return [date, iso(year, month, day + 1)]
 }
 
-export default function ServiceRegister({ revision }: { revision: number }) {
+export default function ServiceRegister({ revision, mode = 'history', defaultPeriod = 'day' }: {
+  revision: number; mode?: 'history' | 'manage' | 'summary'; defaultPeriod?: Period
+}) {
   const [date, setDate] = useState(businessDate)
-  const [period, setPeriod] = useState<Period>('day')
+  const [period, setPeriod] = useState<Period>(defaultPeriod)
   const [page, setPage] = useState(0)
   const [entries, setEntries] = useState<Entry[]>([])
   const [summary, setSummary] = useState<Summary[]>([])
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState(false)
   const [total, setTotal] = useState(0)
+  const [change, setChange] = useState(0)
+  const [editing, setEditing] = useState<Entry | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const { follow, notice } = useCppTracking()
+
   useEffect(() => {
     if (!supabase || !date) return
     let active = true
     setBusy(true)
     setError(false)
     const [start, end] = dateRange(date, period)
-    void Promise.all([
-      supabase.from('ancfcc_service_register')
-        .select('id,business_date,first_name,last_name,phone,cpp,service,service_fee')
-        .gte('business_date', start).lt('business_date', end)
-        .order('created_at', { ascending: false }).order('id', { ascending: false })
-        .range(page * pageSize, (page + 1) * pageSize - 1),
-      supabase.rpc('ancfcc_service_summary', {
-        period_start: start, period_end: end, period_grouping: period === 'year' ? 'month' : 'day',
-      }),
-    ]).then(([history, stats]) => {
+    let query = supabase.from('ancfcc_service_register')
+      .select('id,business_date,first_name,last_name,phone,cpp,service,service_fee,title_keys', { count: 'exact' })
+    if (period !== 'all') query = query.gte('business_date', start).lt('business_date', end)
+    const history = mode === 'summary' ? Promise.resolve(null) : query
+      .order('created_at', { ascending: false }).order('id', { ascending: false })
+      .range(page * pageSize, (page + 1) * pageSize - 1)
+    const stats = mode === 'manage' ? Promise.resolve(null) : supabase.rpc('ancfcc_service_summary', {
+      period_start: start, period_end: end, period_grouping: period === 'year' ? 'month' : 'day',
+    })
+    void Promise.all([history, stats]).then(([rows, aggregates]) => {
       if (!active) return
-      if (history.error || stats.error) { setError(true); return }
-      setEntries(history.data as Entry[])
-      setSummary(stats.data as Summary[])
-      setTotal((stats.data as Summary[]).reduce((sum, row) => sum + Number(row.dossiers), 0))
+      if (rows?.error || aggregates?.error) { setError(true); return }
+      const grouped = (aggregates?.data ?? []) as Summary[]
+      const count = rows?.count ?? grouped.reduce((sum, row) => sum + Number(row.dossiers), 0)
+      if (page > 0 && page * pageSize >= count) {
+        setPage(Math.max(0, Math.ceil(count / pageSize) - 1))
+        return
+      }
+      setEntries((rows?.data ?? []) as Entry[])
+      setSummary(grouped)
+      setTotal(count)
     }).catch(() => { if (active) setError(true) })
       .finally(() => { if (active) setBusy(false) })
     return () => { active = false }
-  }, [date, period, page, revision])
+  }, [date, period, page, revision, change, mode])
+
+  async function remove(entry: Entry) {
+    if (!supabase || deleting || !window.confirm(`Supprimer définitivement le dossier CPP ${entry.cpp} ?`)) return
+    setDeleting(true)
+    setActionError('')
+    try {
+      const { data, error } = await supabase.from('ancfcc_service_register')
+        .delete().eq('id', entry.id).select('id').maybeSingle()
+      if (error || !data) throw new Error('Suppression du dossier impossible.')
+      setChange(value => value + 1)
+    } catch {
+      setActionError('Suppression du dossier impossible.')
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   const fees = summary.reduce((sum, row) => sum + Math.round(Number(row.fees) * 100), 0) / 100
   const byPeriod = new Map<string, { count: number; cents: number }>()
@@ -68,28 +101,36 @@ export default function ServiceRegister({ revision }: { revision: number }) {
     byPeriod.set(row.period, current)
   }
   return <section className="space-y-3 rounded-2xl bg-white p-5">
-    <h2 className="text-lg font-bold">Historique et frais de service</h2>
+    <h2 className="text-lg font-bold">{mode==='manage' ? 'Dossiers enregistrés' : 'Historique et frais de service'}</h2>
+    {mode==='manage' && <TrackingFavourite/>}
+    {notice && <p role="status">{notice}</p>}
+    {actionError && <p role="alert">{actionError}</p>}
     <div className="grid gap-3 sm:grid-cols-2">
       <label>Période<select className="input" value={period} onChange={e => { setPeriod(e.target.value as Period); setPage(0) }}>
-        <option value="day">Jour</option><option value="month">Mois</option><option value="year">Année</option>
+        {mode==='manage' && <option value="all">Toutes les dates</option>}<option value="day">Jour</option><option value="month">Mois</option><option value="year">Année</option>
       </select></label>
-      <label>Date de référence<input className="input" type="date" min="2000-01-01" max="9998-12-31" value={date} onChange={e => {
+      {period!=='all' && <label>Date de référence<input className="input" type="date" min="2000-01-01" max="9998-12-31" value={date} onChange={e => {
         if (e.target.value && e.target.validity.valid) { setDate(e.target.value); setPage(0) }
-      }}/></label>
+      }}/></label>}
     </div>
     {busy ? <p role="status">Chargement…</p> : error ? <p role="alert">L’historique est indisponible.</p> : <>
-      <p className="font-semibold">{total} dossier(s) · {amount(fees)} de frais de service facturés</p>
-      <ul className="text-sm">{serviceOptions.map(service => <li key={service}>{services[service].label} · {summary.filter(row => row.service === service).reduce((sum, row) => sum + Number(row.dossiers), 0)}</li>)}</ul>
+      <p className="font-semibold">{total} dossier(s){mode!=='manage' && ` · ${amount(fees)} de frais de service facturés`}</p>
+      {mode!=='manage' && <ul className="text-sm">{serviceOptions.map(service => <li key={service}>{services[service].label} · {summary.filter(row => row.service === service).reduce((sum, row) => sum + Number(row.dossiers), 0)}</li>)}</ul>}
       {period !== 'day' && byPeriod.size > 0 && <table className="w-full text-left text-sm">
         <thead><tr><th>{period === 'year' ? 'Mois' : 'Jour'}</th><th>Dossiers</th><th>Frais de service</th></tr></thead>
         <tbody>{[...byPeriod].map(([key, value]) => <tr key={key} className="border-t"><td>{period === 'year' ? key.slice(0, 7) : key}</td><td>{value.count}</td><td>{amount(value.cents / 100)}</td></tr>)}</tbody>
       </table>}
       {entries.length > 0 && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-        <thead><tr>{['Date', 'Client', 'Téléphone', 'Service', 'CPP', 'Frais de service'].map(label => <th key={label} className="p-2">{label}</th>)}</tr></thead>
+        <thead><tr>{['Date', 'Client', 'Téléphone', 'Service', 'CPP', 'Frais de service', ...(mode==='manage' ? ['Actions'] : [])].map(label => <th key={label} className="p-2">{label}</th>)}</tr></thead>
         <tbody>{entries.map(entry => <tr key={entry.id} className="border-t">
           <td className="p-2">{entry.business_date}</td><td className="p-2">{entry.first_name} {entry.last_name}</td>
           <td className="p-2">{entry.phone}</td><td className="p-2">{services[entry.service].label}</td>
           <td className="p-2">{entry.cpp}</td><td className="p-2">{amount(entry.service_fee)}</td>
+          {mode==='manage' && <td className="space-x-3 whitespace-nowrap p-2">
+            <button type="button" className="font-semibold text-forest underline" onClick={()=>follow(entry.cpp)}>Suivre CPP</button>
+            <button type="button" className="text-forest underline" onClick={()=>setEditing(entry)}>Modifier</button>
+            <button type="button" className="text-red-700 underline" disabled={deleting} onClick={()=>void remove(entry)}>Supprimer</button>
+          </td>}
         </tr>)}</tbody>
       </table></div>}
       {(page > 0 || total > pageSize) && <div className="flex gap-4">
@@ -97,5 +138,71 @@ export default function ServiceRegister({ revision }: { revision: number }) {
         <button type="button" disabled={(page + 1) * pageSize >= total} onClick={() => setPage(page + 1)}>Suivant</button>
       </div>}
     </>}
+    {editing && <EditDossier entry={editing} close={()=>setEditing(null)} saved={()=>{
+      setEditing(null)
+      setChange(value=>value+1)
+    }}/>}
   </section>
+}
+
+function EditDossier({ entry, close, saved }: { entry: Entry; close: () => void; saved: () => void }) {
+  const [values, setValues] = useState(entry)
+  const [titles, setTitles] = useState(() => entry.title_keys.map(key => {
+    try { return (JSON.parse(key) as string[]).join(' / ') }
+    catch { return key }
+  }).join('\n'))
+  const [fee, setFee] = useState(String(entry.service_fee))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (!supabase || busy) return
+    const phone = normalizePhone(values.phone)
+    const cpp = normalizeCpp(values.cpp)
+    const price = fee.trim().replace(',', '.')
+    const lines = titles.split(/\r?\n/).filter(line => line.trim())
+      .map(line => line.split('/').map(field => field.trim()))
+    if (!values.first_name.trim() || !values.last_name.trim() || !cpp || !/^\+?[0-9]{8,15}$/.test(phone) || !/^\d{1,8}(\.\d{1,2})?$/.test(price)) {
+      setError('Vérifiez le nom, le prénom, le téléphone, le CPP et les frais.')
+      return
+    }
+    if (!lines.length || lines.some(([office, number, index], i) => lines[i].length > 4 || !office || !/^\d+$/.test(number ?? '') || !index)) {
+      setError('Saisissez un titre par ligne au format bureau / numéro / indice / indice spécial.')
+      return
+    }
+    const keys = lines.map(([office, number, index, special = '']) => titleKey({ office, number, index, special }))
+    if (new Set(keys).size !== keys.length) { setError('Un titre apparaît plusieurs fois dans ce dossier.'); return }
+    setBusy(true)
+    setError('')
+    try {
+      const { data, error } = await supabase.from('ancfcc_service_register').update({
+        first_name: values.first_name.trim(), last_name: values.last_name.trim(), phone, cpp,
+        service: values.service, service_fee: Number(price), title_keys: keys,
+      }).eq('id', entry.id).select('id').maybeSingle()
+      if (error?.code === '23505') { setError('Un titre est déjà enregistré à la date de ce dossier.'); return }
+      if (error || !data) throw new Error()
+      saved()
+    } catch { setError('Modification du dossier impossible.') }
+    finally { setBusy(false) }
+  }
+  return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4">
+    <form role="dialog" aria-modal="true" aria-label="Modifier la demande" className="max-h-[90vh] w-full max-w-xl space-y-3 overflow-auto rounded-2xl bg-white p-5" onSubmit={submit}>
+      <h3 className="text-lg font-bold">Modifier la demande</h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {([['last_name','Nom'],['first_name','Prénom'],['phone','Téléphone'],['cpp','CPP']] as const).map(([key,label])=>
+          <label key={key}>{label}<input className="input" required maxLength={key==='cpp' ? 100 : 120} value={values[key]} onChange={e=>setValues({...values,[key]:e.target.value})}/></label>)}
+        <label>Service<select className="input" value={values.service} onChange={e=>setValues({...values,service:e.target.value as AncfccService})}>
+          {serviceOptions.map(service=><option key={service} value={service}>{services[service].label}</option>)}
+        </select></label>
+        <label>Frais de service (DH)<input className="input" required inputMode="decimal" value={fee} onChange={e=>setFee(e.target.value)}/></label>
+      </div>
+      <label>Titres fonciers<textarea className="input" rows={4} required value={titles} onChange={e=>setTitles(e.target.value)}/></label>
+      <p className="text-xs text-slate-600">Une ligne par titre. Bureau / numéro / indice / indice spécial (facultatif).</p>
+      {error && <p role="alert">{error}</p>}
+      <div className="flex justify-end gap-3">
+        <button type="button" disabled={busy} onClick={close}>Annuler</button>
+        <button type="submit" disabled={busy} className="rounded-lg bg-forest px-4 py-2 text-white">{busy?'Enregistrement…':'Enregistrer'}</button>
+      </div>
+    </form>
+  </div>
 }

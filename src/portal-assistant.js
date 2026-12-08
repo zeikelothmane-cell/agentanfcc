@@ -2,6 +2,31 @@
 (async () => {
   const origin = 'https://ancfcc-agent-pro.onrender.com'
   const path = location.pathname.replace(/\/$/, '').toLowerCase()
+  if (location.origin === 'https://www.ancfcc.gov.ma' && path === '/suivicertificatspage') {
+    const field = document.getElementById('TextBoxCode')
+    if (!field || !window.opener) {
+      alert('Ouvrez le suivi depuis le bouton « Suivre CPP » de votre dossier.')
+      return
+    }
+    const channel = new MessageChannel()
+    const timeout = setTimeout(() => {
+      channel.port1.close()
+      alert('Lien de suivi expiré. Rouvrez le suivi depuis votre dossier ou collez le CPP copié.')
+    }, 8000)
+    channel.port1.onmessage = event => {
+      clearTimeout(timeout)
+      channel.port1.close()
+      const cpp = event.data
+      if (typeof cpp !== 'string' || !cpp || cpp.length > 100) return
+      field.value = cpp
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      field.dispatchEvent(new Event('change', { bubbles: true }))
+      window.opener = null
+      document.getElementById('TextBoxCapchaCode')?.focus()
+    }
+    window.opener.postMessage('ancfcc:request-cpp', origin, [channel.port2])
+    return
+  }
   const cadastral = path === '/plancadastralpage' || path === '/calculeandmappage'
   if (location.origin !== 'https://www.ancfcc.gov.ma' || (!cadastral && path !== '/certificatspage')) {
     alert('Ouvrez le formulaire officiel depuis le dossier ANCFCC.')

@@ -12,7 +12,7 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> 
     const body = await response.json().catch(() => ({}))
     throw new Error(body.error || 'Une erreur est survenue')
   }
-  return response.json() as Promise<T>
+  return response.status === 204 ? undefined as T : response.json() as Promise<T>
 }
 
 export const api = {
@@ -23,7 +23,12 @@ export const api = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(client)
-      }).then((r) => r.client)
+      }).then((r) => r.client),
+    update: (id: string, client: Omit<Client, 'id' | 'createdAt' | 'requests'>) =>
+      fetchJson<{ client: Client }>(`/api/clients/${id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(client),
+      }).then(r => r.client),
+    remove: (id: string) => fetchJson<void>(`/api/clients/${id}`, { method: 'DELETE' })
   },
   demands: {
     list: () => fetchJson<{ demands: Demand[] }>('/api/demands').then((r) => r.demands),

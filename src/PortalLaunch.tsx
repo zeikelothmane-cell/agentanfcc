@@ -5,9 +5,9 @@ import { officialUrl, type AncfccService } from './ancfccServices'
 import assistant from './portal-assistant.js?raw'
 
 const portal = 'https://www.ancfcc.gov.ma'
-const embeddedFavourite = 'javascript:' + encodeURIComponent('void ' + assistant.slice(assistant.indexOf('(async')))
+export const embeddedFavourite = 'javascript:' + encodeURIComponent('void ' + assistant.slice(assistant.indexOf('(async')))
 const loader = `(()=>{if(location.origin!=='https://www.ancfcc.gov.ma'){alert('Ouvrez le formulaire officiel depuis votre dossier.');return}if(window.__ancfccAssistant){window.__ancfccAssistant.resume();return}if(document.getElementById('ancfcc-loader'))return;const s=document.createElement('script');s.id='ancfcc-loader';s.src='https://ancfcc-agent-pro.onrender.com/portal-assistant.js?t='+Date.now();s.onload=()=>s.remove();s.onerror=()=>{s.remove();alert('Chargement impossible. Dans l’agent, copiez le favori de secours.');};document.head.append(s)})()`
-const favourite = 'javascript:' + encodeURIComponent('void '+loader)
+export const favourite = 'javascript:' + encodeURIComponent('void '+loader)
 type Title = { office: string; number: string; index: string; special: string }
 type Draft = { fields: Record<string,string>; titles: Title[] }
 
