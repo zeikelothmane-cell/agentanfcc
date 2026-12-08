@@ -5,10 +5,13 @@ import type {Frame} from './captureQuality'
 export type ScanTarget='auto'|keyof IdentityFields
 export type ScanStage='front-fr'|'front-ar'|'front-cin'|'back-address'
 type ScanOptions={framed?:boolean; frontModel?:boolean; signal?:AbortSignal}
-const firstRow={y:.213,h:.102},lastRow={y:.31,h:.089}
+const nameRows=[
+  [{y:.195,h:.125},{y:.209,h:.113}],
+  [{y:.316,h:.131},{y:.306,h:.105}],
+] as const
 export const printedZones:Record<ScanStage,Frame>={
- 'front-fr':{x:.353,y:.21,w:.277,h:.193},
- 'front-ar':{x:.626,y:.21,w:.355,h:.193},
+ 'front-fr':{x:.337,y:.195,w:.285,h:.252},
+ 'front-ar':{x:.645,y:.195,w:.355,h:.252},
  'front-cin':{x:.057,y:.88,w:.245,h:.089},
  'back-address':{x:.026,y:.434,w:.945,h:.166},
 }
@@ -59,10 +62,14 @@ export async function recognizeCard(image:HTMLCanvasElement,side:'front'|'back',
     await run(worker.reinitialize(lang))
     await run(worker.setParameters({tessedit_pageseg_mode:psm,user_defined_dpi:'300'}))
   }
-  async function read(source:HTMLCanvasElement,blocks=false){
+  async function read(source:HTMLCanvasElement,blocks=false,rejectClipped=false){
     const {data}=await run(worker.recognize(source,{}, {text:true,blocks}))
     texts.push(data.text)
-    if(!blocks)return {text:data.text,confidence:data.confidence}
+    if(rejectClipped){
+      const words=data.blocks?.flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words)))||[]
+      if(words.some(w=>w.bbox.x0<=2||w.bbox.x1>=source.width-2))return {text:'',confidence:0}
+    }
+    if(!blocks||rejectClipped)return {text:data.text,confidence:data.confidence}
     const lines=data.blocks?.flatMap(b=>b.paragraphs.flatMap(p=>p.lines))
       .filter(l=>l.confidence>=42).sort((a,b)=>a.bbox.y0-b.bbox.y0)
     return {text:lines?.length?lines.map(l=>l.text).join('\n'):data.confidence>=47?data.text:'',confidence:data.confidence}
@@ -86,20 +93,32 @@ export async function recognizeCard(image:HTMLCanvasElement,side:'front'|'back',
       await language('ara',PSM.SPARSE_TEXT)
       const arabic=await read(image,true)
       model=looksLikeCnieFront(latin.text+'\n'+arabic.text)
-      copy(readIdentity(latin.text,'front',model),['first','last','cin'])
-      copy(readIdentity(arabic.text,'front',model),['firstAr','lastAr'])
+      const parsedLatin=readIdentity(latin.text,'front',model)
+      const parsedArabic=readIdentity(arabic.text,'front',model)
+      copy(parsedLatin,['cin'])
       // The zones are only used with the Moroccan heading and a camera frame.
       // A gallery image or an off-centre manual photo falls back to detected text.
       if(model&&options.framed){
         for(const [lang,phase,first,last] of [['ara','front-ar','firstAr','lastAr'],['fra','front-fr','first','last']] as const){
-          if(fields[first]&&fields[last])continue
           await language(lang,PSM.SINGLE_LINE)
-          for(const [key,row] of [[first,firstRow],[last,lastRow]] as const){
-            if(fields[key])continue
-            step(phase,key===first?'Recto : lecture ciblée du prénom':'Recto : lecture ciblée du nom')
-            const data=await read(cropped(image,{...printedZones[phase],...row},true))
-            const value=cleanPrintedName(data.text,lang)
-            if(value&&data.confidence>=58)fields[key]=value
+          for(const [idx,key] of [first,last].entries()){
+            step(phase,idx===0?'Recto : lecture ciblée du prénom':'Recto : lecture ciblée du nom')
+            let best:{value:string;confidence:number}|undefined
+            for(const row of nameRows[idx]){
+              const data=await read(cropped(image,{...printedZones[phase],...row},true),true,true)
+              const value=cleanPrintedName(data.text,lang)
+              if(!value||data.confidence<56)continue
+              if(!best||(value.length>best.value.length&&value.includes(best.value))||(!best.value.includes(value)&&data.confidence>best.confidence))
+                best={value,confidence:data.confidence}
+              if(best.confidence>=89)break
+            }
+            const fallback=cleanPrintedName((lang==='ara'?parsedArabic:parsedLatin)[key],lang)
+            if(best){
+              // Prefer a complete reading over a matching fragment; never invent characters.
+              fields[key]=fallback&&fallback.includes(best.value)?fallback:best.value
+            }else if(lang==='fra'&&fallback){
+              fields[key]=fallback
+            }
           }
         }
         if(!fields.cin){
@@ -109,6 +128,9 @@ export async function recognizeCard(image:HTMLCanvasElement,side:'front'|'back',
           const value=readIdentity(data.text).cin
           if(value&&data.confidence>=58)fields.cin=value
         }
+      }else{
+        copy(parsedLatin,['first','last'])
+        copy(parsedArabic,['firstAr','lastAr'])
       }
     }else{
       step('back-address','Verso : recherche de la ligne d’adresse')

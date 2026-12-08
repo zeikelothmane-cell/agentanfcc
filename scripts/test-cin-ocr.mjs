@@ -33,9 +33,9 @@ try {
   // Synthetic CNIE layout: no name labels, given name above family name.
   ctx.fillStyle='#faf2e8';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='black';ctx.font='bold 44px Arial'
   ctx.fillText('ROYAUME DU MAROC',50,91);ctx.fillText('CARTE NATIONALE',50,145)
-  ctx.fillText('AMINE',600,285);ctx.fillText('EXEMPLE',600,363)
-  ctx.fillText('Né le 01.01.1980',600,454);ctx.fillText('AB123456',125,934)
-  ctx.direction='rtl';ctx.textAlign='right';ctx.fillText('أمين',1510,285);ctx.fillText('مثال',1510,363);ctx.direction='ltr';ctx.textAlign='left'
+  ctx.fillText('AMINE',600,285);ctx.fillText('EXEMPLE',600,411)
+  ctx.fillText('Né le 01.01.1980',600,478);ctx.fillText('AB123456',125,934)
+  ctx.direction='rtl';ctx.textAlign='right';ctx.fillText('أمين',1581,265);ctx.fillText('مثال',1581,382);ctx.direction='ltr';ctx.textAlign='left'
   const guidedFrontPhoto=c.toDataURL('image/png')
   const guided=await recognizeCard(c,'front','auto',()=>{},{framed:true})
   ctx.fillStyle='#f1f6f7';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='black'
@@ -74,14 +74,16 @@ try {
   const photos=await Promise.all([guidedFrontPhoto,guidedBackPhoto].map(async url=>{const img=new Image();img.src=url;await img.decode();return img}))
   window.testCameraStreams=[]
   window.testFace=0
+  window.testClipped=true
   navigator.mediaDevices.getUserMedia=async()=>{
    const img=photos[window.testFace]
-   const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=1009
+   const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920
    const context=canvas.getContext('2d')
-   const box=cardFrame(canvas.width,canvas.height)
+   const viewHeight=canvas.width/1.586;const box=cardFrame(canvas.width,viewHeight)
    function paint(){
     context.fillStyle='#383838';context.fillRect(0,0,canvas.width,canvas.height)
-    context.drawImage(img,box.x*canvas.width,box.y*canvas.height,box.w*canvas.width,box.h*canvas.height)
+    const shift=window.testFace===0?canvas.width*(window.testClipped ? .105 : .027):0
+    context.drawImage(img,box.x*canvas.width+shift,(canvas.height-viewHeight)/2+box.y*viewHeight,box.w*canvas.width,box.h*viewHeight)
    }
    paint()
    const stream=canvas.captureStream(10)
@@ -94,6 +96,11 @@ try {
  await scanner.waitFor({timeout:10000})
  assert.equal(Math.round((await scanner.boundingBox()).width),390)
  assert.equal(await scanner.getByRole('button',{name:'Prendre la photo manuellement'}).count(),0)
+ await scanner.getByRole('status').filter({hasText:'Placez les quatre bords'}).waitFor()
+ await page.waitForTimeout(1400)
+ assert.equal(await canReadFront.count(),0)
+ assert.equal(await scanner.locator('video').count(),1)
+ await page.evaluate(()=>{window.testClipped=false})
  await canReadFront.waitFor({timeout:45000})
  assert.match(await canReadFront.innerText(),/AMINE/)
  assert.match(await canReadFront.innerText(),/مثال/)
@@ -121,6 +128,7 @@ try {
  await name.fill('CORRECTION')
  await page.evaluate(()=>{navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('denied','NotAllowedError')}})
  await page.getByRole('button',{name:'Scanner la CIN',exact:true}).click()
+ await scanner.getByRole('alert').filter({hasText:'Caméra indisponible'}).waitFor()
  const path={mimeType:'image/png'}
  await scanner.getByLabel('Choisir le recto').setInputFiles({...path,name:'recto-test.png',buffer:Buffer.from(result.frontPhoto.split(',')[1],'base64')})
  await next.click()
@@ -128,5 +136,5 @@ try {
  await accept.click()
  await page.waitForFunction(()=>document.querySelector('[role=status]')?.textContent.includes('champ(s) rempli(s)'),{},{timeout:90000})
  assert.equal(await name.inputValue(),'CORRECTION')
- console.log('PASS: lecture sans déclencheur, régions de résultats par face, ordre CNIE, adresse isolée, champs écrits après revue, reprise et galerie')
+ console.log('PASS: pas de capture si le bord droit est coupé, lecture sans déclencheur, régions de résultats par face, ordre CNIE, adresse isolée, champs écrits après revue, reprise et galerie')
 } finally {await browser?.close();server.kill();unlinkSync(fixture)}
