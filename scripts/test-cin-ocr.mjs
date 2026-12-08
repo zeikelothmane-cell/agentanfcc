@@ -51,20 +51,27 @@ try {
  assert.match(await page.getByRole('textbox',{name:/Adresse du verso/}).inputValue(),/12 RUE TEST.*FES/)
  assert.equal(await page.getByRole('textbox',{name:/Nom en français/}).inputValue(),'CORRECTION')
  assert.equal(await page.getByRole('textbox',{name:/Nom en arabe/}).inputValue(),'مثال')
+ await page.getByRole('button',{name:'1. Recto',exact:true}).click()
  await page.evaluate(async url=>{
+  const {cardFrame}=await import('/src/captureQuality.ts')
   const img=new Image();img.src=url;await img.decode()
   const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height
-  const context=canvas.getContext('2d');context.drawImage(img,0,0)
+  const context=canvas.getContext('2d')
+  const box=cardFrame(canvas.width,canvas.height)
+  function paint(){
+   context.fillStyle='#383838';context.fillRect(0,0,canvas.width,canvas.height)
+   context.drawImage(img,box.x*canvas.width,box.y*canvas.height,box.w*canvas.width,box.h*canvas.height)
+  }
+  paint()
   const stream=canvas.captureStream(10)
   window.testCameraStream=stream
-  const timer=setInterval(()=>{context.drawImage(img,0,0);if(stream.getTracks().every(t=>t.readyState==='ended'))clearInterval(timer)},100)
+  const timer=setInterval(()=>{paint();if(stream.getTracks().every(t=>t.readyState==='ended'))clearInterval(timer)},100)
   navigator.mediaDevices.getUserMedia=async()=>stream
  },result.frontPhoto)
  await page.getByRole('button',{name:'📷 Caméra',exact:true}).first().click()
  await page.waitForFunction(()=>document.querySelector('video')?.videoWidth>0)
- await page.getByRole('button',{name:'Prendre la photo',exact:true}).click()
  await page.waitForFunction(()=>document.querySelector('[role=status]')?.textContent.includes('depuis le recto'),{},{timeout:90000})
  assert.equal(await page.getByRole('textbox',{name:/Nom en français/}).inputValue(),'CORRECTION')
  assert.equal(await page.evaluate(()=>window.testCameraStream.getTracks().every(t=>t.readyState==='ended')),true)
- console.log('PASS: actual French/Arabic OCR, multiline address, gallery, simulated webcam capture/cleanup, direct field mapping and manual corrections')
+ console.log('PASS: actual French/Arabic OCR, multiline address, gallery, simulated automatic webcam capture/cleanup, direct field mapping and manual corrections')
 } finally {await browser?.close();server.kill();unlinkSync(fixture)}
