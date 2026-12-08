@@ -5,7 +5,7 @@ import {writeFileSync,unlinkSync} from 'node:fs'
 const fixture=new URL('../ocr-ui-test.html',import.meta.url)
 writeFileSync(fixture,`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module">
 import '/src/index.css';import React from 'react';import {createRoot} from 'react-dom/client';import IdentityEntry,{emptyIdentity} from '/src/IdentityEntry.tsx';
-function Test(){const [value,update]=React.useState({...emptyIdentity,last:'ANCIEN'});const [busy,onScan]=React.useState(false);return React.createElement(IdentityEntry,{value,update,busy,onScan})}createRoot(document.getElementById('root')).render(React.createElement(Test));
+function Test(){const [value,update]=React.useState({...emptyIdentity,last:'ANCIEN',...(location.search?{firstAr:'',lastAr:''}:{})});const [busy,onScan]=React.useState(false);return React.createElement(IdentityEntry,{value,update,busy,onScan})}createRoot(document.getElementById('root')).render(React.createElement(Test));
 </script></body></html>`)
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5198'],{stdio:'ignore'})
 let browser
@@ -137,5 +137,21 @@ try {
  await scanner.waitFor({state:'hidden',timeout:10000})
  await page.waitForFunction(()=>document.querySelector('[role=status]')?.textContent.includes('champ(s) rempli(s)'),{},{timeout:90000})
  assert.equal(await name.inputValue(),'CORRECTION')
+ await page.goto('http://127.0.0.1:5198/ocr-ui-test.html?after-unread-scan')
+ const firstFr=page.getByRole('textbox',{name:'Prénom en français',exact:true})
+ const firstAr=page.getByRole('textbox',{name:'Prénom en arabe',exact:true})
+ const lastAr=page.getByRole('textbox',{name:'Nom en arabe',exact:true})
+ await firstFr.fill('Nour-Eddine')
+ assert.equal(await firstAr.inputValue(),'نور الدين')
+ await firstAr.fill('نورالدين')
+ await firstFr.fill('Noureddine')
+ assert.equal(await firstAr.inputValue(),'نورالدين')
+ await page.getByRole('button',{name:'Reproposer en arabe',exact:true}).click()
+ assert.equal(await firstAr.inputValue(),'نور الدين')
+ await name.fill('El Mansouri')
+ assert.equal(await lastAr.inputValue(),'المنصوري')
+ await firstFr.fill('')
+ assert.equal(await firstAr.inputValue(),'')
+ console.log('PASS: saisie réelle après scan incomplet, suggestion, correction conservée et reprise automatique')
  console.log('PASS: deux déclenchements sans écran intermédiaire, sélection et relecture d’une ligne sur la photo, six champs aux bons emplacements, galerie et correction manuelle préservée')
 } finally {await browser?.close();server.kill();unlinkSync(fixture)}

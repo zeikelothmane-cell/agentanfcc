@@ -9,3 +9,8 @@ it('transcrit un nom absent du lexique sans envoyer de données',()=>{
   expect(suggestArabic('Zakhmi')).toBe('زاخمي')
   expect(suggestArabic('')).toBe('')
 })
+it('prend en compte les graphies et les séparateurs du français',()=>{
+  expect(suggestArabic('Abd er-Rahmane')).toBe('عبد الرحمن')
+  expect(suggestArabic('Nour-Eddine')).toBe('نور الدين')
+  expect(suggestArabic('Fatima Zahrae')).toBe('فاطمة زهراء')
+})
