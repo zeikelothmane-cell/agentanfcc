@@ -40,7 +40,7 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
   let active=true
   const wait=window.setTimeout(async()=>{
    const result=await client.from('ancfcc_daily_titles').select('title_key')
-    .eq('business_date',businessDate()).in('title_key',keys)
+    .eq('business_date',businessDate()).filter('title_key','in','('+keys.map(key=>JSON.stringify(key)).join(',')+')')
    if(active&&!result.error)setTitleCheck({query:titleQuery,keys:result.data.map(row=>row.title_key)})
   },250)
   return()=>{active=false;window.clearTimeout(wait)}
