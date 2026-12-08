@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {supabase} from './session'
 import GuidedDialog from './GuidedDialog'
 import {amount} from './ancfccServices'
-import {parseRcFee,parseRcVisit,type RcVisit} from './rcPortalFee'
+import {parseRcFee,parseRcVisit,parseRcNumber,standardRcOperation,type RcVisit} from './rcPortalFee'
 
 export function useRcPortalReturn(accountId:string,onSaved:()=>void){
  const key='igl-rc-fee:'+accountId
@@ -12,6 +12,9 @@ export function useRcPortalReturn(accountId:string,onSaved:()=>void){
  const [pending,setPending]=useState(false)
  const [panel,setPanel]=useState<'question'|'price'|null>(null)
  const [price,setPrice]=useState('')
+ const [number,setNumber]=useState('')
+ const [court,setCourt]=useState('')
+ const [operation,setOperation]=useState(standardRcOperation)
  const [notice,setNotice]=useState('')
  const [error,setError]=useState('')
  const [busy,setBusy]=useState(false)
@@ -53,21 +56,24 @@ export function useRcPortalReturn(accountId:string,onSaved:()=>void){
  function finish(message=''){
   visit.current=null
   left.current=false
-  setPending(false);setPanel(null);setError('');setPrice('');setNotice(message)
+  setPending(false);setPanel(null);setError('');setPrice('');setNumber('');setCourt('');setOperation(standardRcOperation);setNotice(message)
   try{sessionStorage.removeItem(key)}catch{/* Storage may be disabled. */}
  }
 
  async function save(e:React.FormEvent){
   e.preventDefault()
   if(!supabase||!visit.current||writing.current)return
+  const rc=parseRcNumber(number)
+  if(rc===null){setError('Saisissez le numéro RC en chiffres, tel qu’il figure sur le document.');return}
+  if(!operation.trim()){setError('Indiquez le type d’opération.');return}
   const value=parseRcFee(price)
   if(value===null){setError('Saisissez un montant en DH, avec au plus deux décimales.');return}
   const id=visit.current.id
   writing.current=true;setBusy(true);setError('')
   try{
-   const {error:failure}=await supabase.from('rc_service_fees').insert({visit_id:id,service_fee:value})
+   const {error:failure}=await supabase.from('rc_service_fees').insert({visit_id:id,service_fee:value,rc_number:rc,rc_court:court.trim()||null,operation_kind:operation.trim()})
    if(failure&&failure.code!=='23505')throw failure
-   finish(failure?'Les frais de cette ouverture avaient déjà été enregistrés.':'Frais RC enregistrés : '+amount(value)+'.')
+   finish(failure?'Les frais de cette ouverture avaient déjà été enregistrés.':'Opération RC '+rc+' enregistrée : '+amount(value)+'.')
    onSaved()
   }catch{setError('Enregistrement impossible. Le montant saisi est conservé. Réessayez.')}
   finally{writing.current=false;setBusy(false)}
@@ -76,7 +82,7 @@ export function useRcPortalReturn(accountId:string,onSaved:()=>void){
  const content=<>
   {pending&&!panel&&<button type="button" className="guided-button guided-button-secondary" onClick={()=>setPanel('question')}>Reprendre le suivi de la demande RC</button>}
   {notice&&<p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}
-  {panel&&<GuidedDialog title={panel==='question'?'As-tu envoyé une demande de RC ?':'Frais de service du dossier RC'} onCancel={()=>{if(!busy)setPanel(null)}}>
+  {panel&&<GuidedDialog title={panel==='question'?'As-tu envoyé une demande de RC ?':'Enregistrer l’opération RC'} onCancel={()=>{if(!busy)setPanel(null)}}>
    {panel==='question'?<>
     <p>Confirme le dépôt sur le portail Justice pour enregistrer tes frais de service.</p>
     <div className="guided-dialog-actions">
@@ -84,7 +90,10 @@ export function useRcPortalReturn(accountId:string,onSaved:()=>void){
      <button type="button" className="guided-button guided-button-primary" onClick={()=>setPanel('price')}>Oui, demande envoyée</button>
     </div>
    </>:<form className="space-y-3" onSubmit={e=>void save(e)}>
-    <label>Prix du service (DH)<input autoFocus className="input" value={price} maxLength={11} required inputMode="decimal" disabled={busy} onChange={e=>setPrice(e.target.value)}/></label>
+    <label>Numéro RC<input autoFocus className="input" value={number} maxLength={20} required inputMode="numeric" pattern="[0-9]{1,20}" disabled={busy} onChange={e=>setNumber(e.target.value)}/></label>
+    <label>Tribunal d’immatriculation (facultatif)<input className="input" value={court} maxLength={160} disabled={busy} onChange={e=>setCourt(e.target.value)}/></label>
+    <label>Opération<input className="input" value={operation} maxLength={100} required disabled={busy} onChange={e=>setOperation(e.target.value)}/></label>
+    <label>Prix du service (DH)<input className="input" value={price} maxLength={11} required inputMode="decimal" disabled={busy} onChange={e=>setPrice(e.target.value)}/></label>
     <p className="text-sm text-slate-600">Indique les frais de ton service, pas les frais du portail. Cela n’enregistre aucun paiement reçu.</p>
     {error&&<p role="alert" className="text-red-700">{error}</p>}
     <div className="guided-dialog-actions">

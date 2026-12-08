@@ -14,3 +14,10 @@ export function parseRcFee(raw:string):number|null{
  const text=raw.trim().replace(',','.')
  return /^\d{1,8}(?:\.\d{1,2})?$/.test(text)?Number(text):null
 }
+
+export const standardRcOperation='Demande d’extrait RC'
+
+export function parseRcNumber(raw:string):string|null{
+ const value=raw.trim()
+ return /^\d{1,20}$/.test(value)?value:null
+}
