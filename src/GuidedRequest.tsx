@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, FileCheck2, FolderOpen, IdCard, Landmark, Layers3, Map, Plus, Ruler, Ticket, Trash2 } from 'lucide-react'
+import { ArrowRight, FileCheck2, FolderOpen, IdCard, Landmark, Layers3, Map, Plus, Ruler, Ticket, Trash2 } from 'lucide-react'
 import IdentityEntry, { emptyIdentity, arabicValues, type Identity } from './IdentityEntry'
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from './session'
@@ -14,7 +14,6 @@ type Title = { office: string; number: string; index: string; special: string }
 type Saved = {service:AncfccService;phone:string|null;last_fr:string|null;first_fr:string|null;identity_number:string|null;id:string;client_id:string|null;last_ar:string;first_ar:string;address:string;email:string;titles:Title[];step:number;cpp:string;updated_at:string}
 const emptyTitle = (): Title => ({office:'',number:'',index:'',special:''})
 const serviceIcons = { property: FileCheck2, plan: Map, area: Ruler }
-const steps = ['Préparer le formulaire','Vérifier les titres sur le portail','Valider le téléphone sur le portail','Payer sur la page bancaire','Conserver le reçu et le CPP','Attendre le SMS de disponibilité','Suivre et télécharger le certificat']
 export default function GuidedRequest({clients}:{clients:Client[]}) {
  const [clientId,setClientId]=useState('')
  const [identity,setIdentity]=useState<Identity>(emptyIdentity)
@@ -219,9 +218,6 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  {duplicateKeys.length===0&&<a href={officialUrl(service)} target="_blank" rel="noopener noreferrer" className="guided-inline-link">Ouvrir le portail en saisie manuelle</a>}
  </div>
  <div className="guided-panel space-y-4"><h3 className="guided-panel-heading"><Ticket size={20}/> Enregistrer le dossier et le CPP</h3>
- <details className="guided-checklist"><summary>Suivi des étapes sur le portail <ArrowDown size={15}/></summary>
-  <div className="grid gap-2 pt-3 sm:grid-cols-2">{steps.map((s,i)=><label key={s} className="guided-check"><input type="checkbox" checked={i<step} disabled={i>step} onChange={()=>setStep(i<step?i:i+1)}/>{s}</label>)}</div>
- </details>
  <form className="space-y-3" onSubmit={e=>{e.preventDefault();void recordService()}}>
  <label>Code de suivi CPP<input className="input" value={cpp} disabled={busy} maxLength={100} onChange={e=>setCpp(e.target.value)} onPaste={e=>{
   const code=normalizeCpp(e.clipboardData.getData('text'))
@@ -236,11 +232,10 @@ export default function GuidedRequest({clients}:{clients:Client[]}) {
  <button disabled={busy||scanBusy||!cpp.trim()||duplicateKeys.length>0} className="guided-button guided-button-primary">{busy?'Enregistrement…':'Enregistrer le dossier'} <ArrowRight size={16}/></button>
  {registerMessage&&!registerMessage.startsWith('Dossier enregistré')&&<p className="text-sm text-red-700" role="alert">{registerMessage}</p>}
  </form>
- <a href="https://www.ancfcc.gov.ma/" target="_blank" rel="noopener noreferrer" className="guided-inline-link">Portail officiel · Suivre un dossier</a>
+ </div>
  <div className="guided-draft-actions"><button disabled={busy||scanBusy||(!clientId&&!id)} onClick={save} className="guided-button guided-button-secondary">{busy?'Enregistrement…':'Enregistrer le brouillon'}</button>
  {id&&<button type="button" disabled={busy||scanBusy} className="guided-delete" onClick={()=>void removeDraft()}><Trash2 size={15}/> Supprimer le brouillon</button>}</div>
  <p role="status">{message}</p>
- </div>
  <ServiceRegister revision={revision}/>
  </div>}
  </section>
