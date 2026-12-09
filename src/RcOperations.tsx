@@ -1,3 +1,4 @@
+import {CalendarDays, Landmark, Wallet, FolderOpen, Pencil, Trash2} from 'lucide-react'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from './session'
 import {parseRcFee,parseRcNumber,standardRcOperation} from './rcPortalFee'
@@ -5,11 +6,13 @@ import {amount} from './ancfccServices'
 import GuidedDialog from './GuidedDialog'
 import DepositTicketDialog from './DepositTicketDialog'
 
+import RcDossierCard from './RcDossierCard'
+
 type Row={visit_id:string;rc_number:string|null;rc_court:string|null;operation_kind:string|null;business_date:string}
-type AdminRow=Row&{owner_id:string;service_fee:number;version:number}
+type AdminRow=Row&{owner_id:string;service_fee:number;version:number;operator_name?:string}
 type Change={kind:'edit'|'delete';row:AdminRow}
 const pageSize=20
-const businessDate=new Intl.DateTimeFormat('fr-MA',{dateStyle:'medium',timeZone:'UTC'})
+const businessDate=new Intl.DateTimeFormat('fr-MA',{dateStyle:'long',timeZone:'UTC'})
 
 export default function RcOperations({revision,isAdmin=false,onChanged}:{revision:number;isAdmin?:boolean;onChanged:()=>void}){
  const [filter,setFilter]=useState('')
@@ -29,7 +32,7 @@ export default function RcOperations({revision,isAdmin=false,onChanged}:{revisio
   setLoading(true);setLoadError(false);setRows([])
   const offset=page*pageSize
   let query
-  if(isAdmin)query=supabase.rpc('admin_rc_operations',{p_rc_number:search||null,p_offset:offset})
+  if(isAdmin)query=supabase.rpc('admin_rc_operation_cards',{p_rc_number:search||null,p_offset:offset})
   else{
    let own=supabase.from('rc_service_fees').select('visit_id,rc_number,rc_court,operation_kind,business_date')
    if(search)own=own.eq('rc_number',search)
@@ -63,23 +66,25 @@ export default function RcOperations({revision,isAdmin=false,onChanged}:{revisio
   {error&&<p role="alert">Saisissez un numéro RC en chiffres.</p>}
   {notice&&<p role="status" className="text-emerald-900">{notice}</p>}
   {loading?<p role="status">Chargement…</p>:loadError?<p role="alert">Historique RC indisponible.</p>:rows.length?
-   <ul className="divide-y divide-slate-200">
+   <ul className="dossier-grid">
     {rows.map(row=>{
      const admin=isAdmin&&'owner_id' in row?row as AdminRow:null
-     return <li key={admin?admin.owner_id+':'+row.visit_id:row.visit_id} className="space-y-2 py-3">
-      <div className="flex flex-wrap gap-2"><strong>{row.rc_number?'RC '+row.rc_number:'Numéro RC non renseigné'}</strong><span>{businessDate.format(new Date(row.business_date+'T00:00:00Z'))}</span></div>
-      <div>{row.operation_kind||'Opération RC enregistrée avant la mise à jour'}{row.rc_court?' · '+row.rc_court:''}</div>
-      <button type="button" className="guided-button guided-button-secondary" onClick={()=>setTicket(row)}>Ticket de dépôt</button>
-      {admin&&<>
-       <p>Frais de service : <strong>{amount(Number(admin.service_fee))}</strong></p>
-       <div className="flex flex-wrap gap-2">
-        <button type="button" className="guided-button guided-button-secondary" onClick={()=>{setNotice('');setChange({kind:'edit',row:admin})}}>Modifier</button>
-        <button type="button" className="guided-button guided-button-secondary text-red-700" onClick={()=>{setNotice('');setChange({kind:'delete',row:admin})}}>Supprimer</button>
-       </div>
+     return <RcDossierCard key={admin?admin.owner_id+':'+row.visit_id:row.visit_id}
+      title={row.operation_kind||'Opération RC'} operator={admin?.operator_name} subtitle="Registre du commerce" reference={row.rc_number}
+      details={<>
+       <div><dt><CalendarDays size={15} aria-hidden="true"/> Date</dt><dd><time dateTime={row.business_date}>{businessDate.format(new Date(row.business_date+'T00:00:00Z'))}</time></dd></div>
+       <div><dt><Landmark size={15} aria-hidden="true"/> Tribunal</dt><dd>{row.rc_court||'Non renseigné'}</dd></div>
+       {admin&&<div><dt><Wallet size={15} aria-hidden="true"/> Frais de service</dt><dd>{amount(Number(admin.service_fee))}</dd></div>}
       </>}
-     </li>
+      actions={<>
+       <button type="button" className="dossier-follow" onClick={()=>setTicket(row)}>Ticket de dépôt</button>
+       {admin&&<>
+        <button type="button" className="dossier-edit" onClick={()=>{setNotice('');setChange({kind:'edit',row:admin})}}><Pencil size={15} aria-hidden="true"/> Modifier</button>
+        <button type="button" className="dossier-remove" onClick={()=>{setNotice('');setChange({kind:'delete',row:admin})}} aria-label="Supprimer" title="Supprimer"><Trash2 size={16} aria-hidden="true"/></button>
+       </>}
+      </>}/>
     })}
-   </ul>:<p>Aucune opération RC trouvée.</p>}
+   </ul>:<div className="dossier-empty"><FolderOpen size={26} aria-hidden="true"/><h3>Aucune opération RC trouvée.</h3></div>}
    {!loading&&!loadError&&(hasMore||page>0)&&<div className="flex gap-3">
     <button type="button" disabled={page===0} onClick={()=>setPage(page-1)}>Précédent</button>
     <button type="button" disabled={!hasMore} onClick={()=>setPage(page+1)}>Suivant</button>

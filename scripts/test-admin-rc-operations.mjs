@@ -18,12 +18,12 @@ try{
  const page=await browser.newPage({viewport:{width:390,height:844}})
  const entries=[
   {owner_id:'op1',visit_id:'visit1',version:0,rc_number:'00042',operation_kind:'Extrait',business_date:'2026-12-08',service_fee:50},
-  {owner_id:'op2',visit_id:'visit2',version:0,rc_number:'00077',operation_kind:'Copie',business_date:'2026-12-08',service_fee:80}
+  {owner_id:'op2',visit_id:'visit2',version:0,rc_number:'00077',operator_name:'Ghizlane',rc_court:'Commerce de Fès',operation_kind:'Copie',business_date:'2026-12-08',service_fee:80}
  ]
  let calls=0
  await page.route('**/rest/v1/rc_service_fees*',r=>r.fulfill({json:entries.filter(e=>e.owner_id==='op1')
   .map(({owner_id,service_fee,version,...row})=>row)}))
- await page.route('**/rest/v1/rpc/admin_rc_operations',r=>r.fulfill({json:entries}))
+ await page.route('**/rest/v1/rpc/admin_rc_operation_cards',r=>r.fulfill({json:entries}))
  await page.route('**/rest/v1/rpc/admin_manage_rc_operation',async r=>{
   calls++
   const p=r.request().postDataJSON()
@@ -41,6 +41,9 @@ try{
  assert.equal(await page.getByText('Frais de service', {exact:false}).count(),0)
  await page.goto(url+'/rc-admin-test.html?admin')
  const toEdit=page.getByRole('listitem').filter({hasText:'RC 00077'})
+ await toEdit.getByText('Ghizlane',{exact:true}).waitFor()
+ assert.equal(await toEdit.getAttribute('class'),'dossier-card')
+ await toEdit.getByText('Commerce de Fès',{exact:true}).waitFor()
  await toEdit.getByRole('button',{name:'Modifier'}).click()
  const edit=page.getByRole('dialog',{name:'Modifier l’opération RC'})
  await edit.getByLabel('Numéro RC',{exact:true}).fill('00123')

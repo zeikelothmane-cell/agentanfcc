@@ -124,7 +124,7 @@ export default function App({ onSignOut, role, accountId }: { onSignOut: () => v
           {showRcOperations&&<RcOperations revision={financeVersion} isAdmin={isAdmin} onChanged={()=>setFinanceVersion(n=>n+1)}/>}
           <button type="button" className="guided-button guided-button-secondary mt-4" aria-expanded={showInternalRC}
             onClick={()=>setShowInternalRC(value=>!value)}>{showInternalRC?'Masquer les dossiers RC':'Dossiers RC déjà enregistrés'}</button>
-          {showInternalRC&&<CommercialRegister clients={clients}/>}
+          {showInternalRC&&<CommercialRegister clients={clients} adminAccountId={isAdmin?accountId:undefined}/>}
         </>}
         {section==='guided' && <GuidedRequest clients={clients} showSummary={isAdmin} onClientSaved={client=>setClients(old=>[client,...old])}/>}
         {section==='finance' && isAdmin && <>
