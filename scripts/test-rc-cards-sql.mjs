@@ -1,0 +1,58 @@
+// Optional dependency: npm install --no-save @electric-sql/pglite@0.6.3
+import assert from 'node:assert/strict'
+import {readFileSync,readdirSync} from 'node:fs'
+import {PGlite} from '@electric-sql/pglite'
+const db=new PGlite()
+const admin='10000000-0000-4000-8000-000000000001',op='10000000-0000-4000-8000-000000000002'
+const dir=new URL('../supabase/migrations/',import.meta.url)
+const migrate=async suffix=>db.exec(readFileSync(new URL(readdirSync(dir).find(f=>f.endsWith(suffix)),dir),'utf8'))
+try{
+ await db.exec(`
+  create role anon; create role authenticated; create schema auth; create schema private;
+  create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+  grant usage on schema auth to authenticated;
+  create table auth.users(id uuid primary key,email varchar,raw_user_meta_data jsonb);
+  create table public.profiles(id uuid primary key,role text,full_name text);
+  create table public.clients(id uuid,owner_id uuid,primary key(id,owner_id));
+  create table public.ancfcc_service_register(business_date date,service text,service_fee numeric);
+  create table private.ancfcc_operator_labels(owner_id uuid primary key,display_name text);
+  create table public.rc_service_fees(owner_id uuid, visit_id uuid default gen_random_uuid(),
+    rc_number text,rc_court text,operation_kind text,business_date date default current_date,service_fee numeric,
+    created_at timestamptz default now());
+  alter table public.rc_service_fees enable row level security;
+  create policy "Operators see their RC operations" on public.rc_service_fees for select to authenticated using(owner_id=auth.uid());
+  grant select on public.rc_service_fees,public.profiles to authenticated;
+  insert into public.profiles values ('${admin}','admin','Admin Exemple'),('${op}','operator',null);
+  insert into private.ancfcc_operator_labels values ('${op}','Ghizlane');
+ `)
+ await migrate('_commercial_register_cases.sql')
+ await migrate('_admin_rc_operation_controls.sql')
+ await migrate('_rc_dossier_cards.sql')
+ await db.exec(`
+  insert into public.rc_service_fees(owner_id,rc_number,service_fee,deleted_at)
+   values ('${admin}','0001',30,null),('${op}','0002',40,null),('${op}','0003',70,now());
+  insert into public.commercial_register_cases(owner_id,business_name,court,rc_number,first_name,last_name,phone,email,stage,request_code)
+   values ('${admin}','A','Tribunal','0001','Client','A','0600000000','a@example.test','draft',null),
+          ('${op}','B','Tribunal','0002','Client','B','0600000001','b@example.test','ready','TEST-2');
+ `)
+ const actor=async id=>db.query("select set_config('request.jwt.claim.sub',$1,false)",[id])
+ const cases=async(filter='all',offset=0)=>(await db.query('select * from public.admin_rc_case_cards($1,$2)',[filter,offset])).rows
+ const ops=async(rc=null,offset=0)=>(await db.query('select * from public.admin_rc_operation_cards($1,$2)',[rc,offset])).rows
+ await db.exec('set role anon');await assert.rejects(cases(),{code:'42501'});await assert.rejects(ops(),{code:'42501'})
+ await db.exec('reset role;set role authenticated');await actor(op)
+ await assert.rejects(cases(),{code:'42501'});await assert.rejects(ops(),{code:'42501'})
+ assert.deepEqual((await db.query('select rc_number from public.rc_service_fees')).rows,[{rc_number:'0002'}])
+ assert.deepEqual((await db.query('select rc_number from public.commercial_register_cases')).rows,[{rc_number:'0002'}])
+ await actor(admin)
+ const all=await cases()
+ assert.equal(all.length,2)
+ assert.equal(all.find(r=>r.rc_number==='0001').email,'a@example.test')
+ const teammate=all.find(r=>r.rc_number==='0002')
+ assert.deepEqual([teammate.operator_name,teammate.email,teammate.phone,Number(teammate.total_count)],['Ghizlane',null,null,2])
+ assert.deepEqual((await cases('pending')).map(r=>r.rc_number),['0001'])
+ assert.equal((await cases('all',1)).length,1)
+ assert.equal((await ops()).length,2)
+ assert.deepEqual((await ops('0002')).map(r=>r.operator_name),['Ghizlane'])
+ assert.deepEqual(await ops('0003'),[])
+ console.log('PASS : cartes RC réservées à l’admin pour l’équipe, attribution, coordonnées restreintes, filtres et lignes supprimées exclues.')
+}finally{await db.close()}

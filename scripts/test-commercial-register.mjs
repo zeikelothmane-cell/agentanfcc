@@ -17,7 +17,7 @@ try{
   const req=r.request()
   const reply=(value,headers={})=>r.fulfill({json:value,headers:{'access-control-allow-origin':'*',...headers}})
   if(req.method()==='POST'){
-   const saved={...req.postDataJSON(),id:'rc-fictif',whatsapp_sent_at:null}
+   const saved={...req.postDataJSON(),id:'rc-fictif',created_at:'2026-12-09T10:00:00Z',whatsapp_sent_at:null}
    rows.push(saved);await reply({id:saved.id})
   }else if(req.method()==='PATCH'){
    Object.assign(rows[0],req.postDataJSON());await reply({id:rows[0].id})
@@ -51,6 +51,7 @@ try{
  await page.getByLabel('Remise du document').selectOption('whatsapp')
  await page.getByRole('button',{name:'Enregistrer dans l’agent'}).click()
  await page.getByRole('heading',{name:'Société Fictive'}).waitFor()
+ assert.equal(await page.locator('.dossier-card').getByText('RC 00042',{exact:true}).count(),1)
  assert.equal(rows[0].rc_number,'00042')
  assert.equal(rows[0].customer_due,180)
  assert.equal(await page.getByRole('button',{name:'Préparer WhatsApp'}).count(),0)

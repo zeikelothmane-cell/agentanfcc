@@ -1,3 +1,4 @@
+import { CalendarDays, FolderOpen, Landmark, Pencil, Ticket, User } from 'lucide-react'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from './session'
 import CustomerFollowUp from './CustomerFollowUp'
@@ -7,8 +8,13 @@ import {amount} from './ancfccServices'
 import {emptyRC,editRC,justiceRC,justiceRCPdf,ompicRC,rcPayload,rcStatuses,type RCDraft,type RCRow,type RCStatus} from './commercialRegister'
 import type {Client} from './types'
 
-export default function CommercialRegister({clients}:{clients:Client[]}){
- const [rows,setRows]=useState<RCRow[]>([])
+import RcDossierCard from './RcDossierCard'
+
+type CardRow=RCRow&{owner_id?:string;operator_name?:string;total_count?:number}
+const rcDate=new Intl.DateTimeFormat('fr-MA',{dateStyle:'long',timeZone:'Africa/Casablanca'})
+
+export default function CommercialRegister({clients,adminAccountId}:{clients:Client[];adminAccountId?:string}){
+ const [rows,setRows]=useState<CardRow[]>([])
  const [form,setForm]=useState<RCDraft>(emptyRC)
  const [edited,setEdited]=useState<RCRow|null>(null)
  const [sharing,setSharing]=useState<RCRow|null>(null)
@@ -26,19 +32,25 @@ export default function CommercialRegister({clients}:{clients:Client[]}){
  useEffect(()=>{
   if(!supabase){setLoading(false);return}
   let active=true
-  setLoading(true);setFailure('')
+  setLoading(true);setFailure('');setRows([])
   let q=supabase.from('commercial_register_cases').select('*',{count:'exact'})
   if(filter==='due')q=q.eq('customer_payment_status','on_account')
   if(filter==='pending')q=q.neq('stage','ready')
   if(filter==='whatsapp')q=q.eq('stage','ready').eq('delivery_channel','whatsapp').is('whatsapp_sent_at',null)
-  void q.order('updated_at',{ascending:false}).order('id').range(page*20,page*20+19).then(({data,error,count})=>{
+  const query=adminAccountId?supabase.rpc('admin_rc_case_cards',{p_filter:filter,p_offset:page*20})
+   :q.order('updated_at',{ascending:false}).order('id').range(page*20,page*20+19)
+  void Promise.resolve(query).then(({data,error,count})=>{
    if(!active)return
    if(error)setFailure('La liste des dossiers RC n’a pas pu être chargée.')
-   else {setRows(data as RCRow[]);setCount(count||0)}
+   else{
+    const result=(data??[]) as CardRow[]
+    if(page>0&&!result.length){setPage(page-1);return}
+    setRows(result);setCount(adminAccountId?Number(result[0]?.total_count??0):count||0)
+   }
    setLoading(false)
-  })
+  }).catch(()=>{if(active){setFailure('La liste des dossiers RC n’a pas pu être chargée.');setLoading(false)}})
   return()=>{active=false}
- },[filter,rev,page])
+ },[filter,rev,page,adminAccountId])
  function set(key:keyof RCDraft,value:string){setForm(old=>({...old,[key]:value}))}
  function selectClient(id:string){
   const c=clients.find(x=>x.id===id)
@@ -115,25 +127,33 @@ export default function CommercialRegister({clients}:{clients:Client[]}){
    <label>Suivi des dossiers RC<select className="input" value={filter} onChange={e=>{setFilter(e.target.value as typeof filter);setPage(0)}}>
     <option value="all">Tous les dossiers</option><option value="pending">Demande à déposer ou en attente</option><option value="due">À encaisser</option><option value="whatsapp">WhatsApp à envoyer</option>
    </select></label>
-   {loading?<p role="status">Chargement…</p>:rows.length? <ul className="grid gap-3 md:grid-cols-2">
-    {rows.map(row=><li key={row.id} className="rounded-xl border p-3 space-y-2">
-     <h3 className="font-bold">{row.business_name}</h3>
-     <p>RC {row.rc_number} · {row.court}</p>
-     <p>{row.first_name} {row.last_name} · {rcStatuses[row.stage]}</p>
-     {row.customer_payment_status==='on_account'&&row.customer_due!==null&&<p>À encaisser : {amount(Number(row.customer_due))}</p>}
-     {row.customer_payment_status==='paid'&&<p>Encaissé</p>}
-     {row.delivery_channel==='whatsapp'&&<p>{row.whatsapp_sent_at?'WhatsApp envoyé':'WhatsApp à envoyer'}</p>}
-     {row.request_code&&<div className="flex items-center flex-wrap gap-2">
-      <span>Code : <strong>{row.request_code}</strong></span><button className="underline" type="button" onClick={()=>void copyCode(row.request_code!)}>Copier le code</button>
-     </div>}
-     <div className="flex flex-wrap gap-2">
-      <button type="button" className="guided-button guided-button-secondary" onClick={()=>startEdit(row)}>Modifier</button>
-      {row.stage!=='draft'&&<button type="button" className="guided-button guided-button-secondary" onClick={()=>setTicket(row)}>Ticket de dépôt</button>}
-      {row.request_code&&<a href={justiceRCPdf} className="guided-button guided-button-secondary" target="_blank" rel="noopener noreferrer">Ouvrir la délivrance</a>}
-      {row.stage==='ready'&&row.delivery_channel==='whatsapp'&&!row.whatsapp_sent_at&&<button className="guided-button guided-button-primary" type="button" onClick={()=>setSharing(row)}>Préparer WhatsApp</button>}
-     </div>
-    </li>)}
-   </ul>:<p>Aucun dossier pour ce filtre.</p>}
+   {loading?<p role="status">Chargement…</p>:rows.length? <ul className="dossier-grid">
+    {rows.map(row=>{
+     const readOnly=!!adminAccountId&&row.owner_id!==adminAccountId
+     return <RcDossierCard key={row.id} title={row.business_name} operator={row.operator_name} subtitle="Registre du commerce" reference={row.rc_number}
+      details={<>
+       <div><dt><User size={15} aria-hidden="true"/> Client</dt><dd>{row.first_name} {row.last_name}</dd></div>
+       <div><dt><Landmark size={15} aria-hidden="true"/> Tribunal</dt><dd>{row.court}</dd></div>
+       <div><dt><CalendarDays size={15} aria-hidden="true"/> Date de dépôt dans l’agent</dt><dd><time dateTime={row.created_at}>{rcDate.format(new Date(row.created_at))}</time></dd></div>
+       <div><dt>État du dossier</dt><dd>{rcStatuses[row.stage]}</dd></div>
+       {row.request_code&&<div className="dossier-titles"><dt><Ticket size={15} aria-hidden="true"/> Code de demande Justice</dt><dd>{row.request_code}</dd></div>}
+      </>}
+      badges={<div className="flex flex-wrap gap-2 px-4 pb-3 text-xs font-medium empty:hidden">
+       {row.customer_payment_status==='on_account'&&row.customer_due!==null&&<span className="rounded-lg bg-amber-100 px-2 py-1 text-amber-900">À encaisser : {amount(Number(row.customer_due))}</span>}
+       {row.customer_payment_status==='paid'&&<span className="rounded-lg bg-emerald-100 px-2 py-1 text-emerald-900">Encaissé</span>}
+       {row.delivery_channel==='whatsapp'&&<span className="rounded-lg bg-emerald-100 px-2 py-1 text-emerald-900">{row.whatsapp_sent_at?'WhatsApp envoyé':'WhatsApp à envoyer'}</span>}
+      </div>}
+      actions={<>
+       {row.stage!=='draft'&&<button type="button" className="dossier-follow" onClick={()=>setTicket(row)}>Ticket de dépôt</button>}
+       {!readOnly&&<button type="button" className="dossier-edit" onClick={()=>startEdit(row)}><Pencil size={15} aria-hidden="true"/> Modifier</button>}
+       {row.request_code&&<>
+        <button type="button" className="dossier-edit" onClick={()=>void copyCode(row.request_code!)}>Copier le code</button>
+        <a href={justiceRCPdf} className="guided-button guided-button-secondary" target="_blank" rel="noopener noreferrer">Ouvrir la délivrance</a>
+       </>}
+       {!readOnly&&row.stage==='ready'&&row.delivery_channel==='whatsapp'&&!row.whatsapp_sent_at&&<button className="dossier-edit" type="button" onClick={()=>setSharing(row)}>Préparer WhatsApp</button>}
+      </>}/>
+    })}
+   </ul>:<div className="dossier-empty"><FolderOpen size={26} aria-hidden="true"/><h3>Aucun dossier pour ce filtre.</h3></div>}
    {!loading&&(page>0||count>20)&&<div className="flex gap-4">
     <button type="button" disabled={page===0} onClick={()=>setPage(page-1)}>Précédent</button>
     <button type="button" disabled={(page+1)*20>=count} onClick={()=>setPage(page+1)}>Suivant</button>
