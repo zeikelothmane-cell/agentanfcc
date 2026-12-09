@@ -103,5 +103,5 @@ export function useRcPortalReturn(accountId:string,onSaved:()=>void){
    </form>}
   </GuidedDialog>}
  </>
- return {opened,content}
+ return {opened,content,active:!!panel}
 }

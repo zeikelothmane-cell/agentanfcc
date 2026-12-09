@@ -6,7 +6,7 @@ import { titleKey } from './titleImport'
 import useCppTracking, { TrackingFavourite } from './CppTracking'
 import CustomerFollowUp from './CustomerFollowUp'
 import WhatsAppDelivery from './WhatsAppDelivery'
-import FinanceDetails, {type FinanceService} from './FinanceDetails'
+import FinanceDetails, {financeLabel, type FinanceService} from './FinanceDetails'
 import DepositTicketDialog from './DepositTicketDialog'
 import {ancfccDepositTicket} from './depositTicket'
 import {customerFollowUpFields,whatsappNumber,type CustomerFollowUp as FollowUp,type PaymentStatus,type DeliveryChannel} from './customerDelivery'
@@ -29,11 +29,11 @@ type Entry = {
   delivery_channel: DeliveryChannel|null
   whatsapp_sent_at: string|null
 }
-type Summary = { period: string; service: AncfccService | 'commercial_register'; dossiers: number; fees: number }
+type Summary = { period: string; service: FinanceService; dossiers: number; fees: number }
 type Period = 'all' | 'day' | 'month' | 'year'
 const pageSize = 25
 const dossierIcons = { property: FileCheck2, plan: MapIcon, area: Ruler }
-const financialServices=[...serviceOptions,'commercial_register'] as const
+const financialServices=[...serviceOptions,'commercial_register','urbanisme','ziara'] as const
 const dossierDate = new Intl.DateTimeFormat('fr-MA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 function titleLabel(key: string) {
@@ -149,7 +149,7 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
     void Promise.all([history, stats]).then(([rows, aggregates]) => {
       if (!active) return
       if (rows?.error || aggregates?.error) { setError(true); return }
-      const grouped = ((aggregates?.data ?? []) as Summary[]).filter(row=>mode==='summary'||row.service!=='commercial_register')
+      const grouped = ((aggregates?.data ?? []) as Summary[]).filter(row=>mode==='summary'||serviceOptions.some(service=>service===row.service))
       const result=(rows?.data ?? []) as Entry[]
       const count = rows?.count ?? (mode==='manage'&&adminAccountId ? Number(result[0]?.total_count??0) : grouped.reduce((sum, row) => sum + Number(row.dossiers), 0))
       if (page > 0 && page * pageSize >= count) {
@@ -231,9 +231,9 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
           <div><dt>Dossiers enregistrés</dt><dd>{total}</dd></div>
           <div><dt>Frais de service facturés</dt><dd>{amount(fees)}</dd></div>
         </dl>
-        <ul className="studio-breakdown">{financialServices.filter(service=>mode==='summary'||service!=='commercial_register').map(service => {
-          const Icon = service==='commercial_register'?FileCheck2:dossierIcons[service]
-          const label = service==='commercial_register'?'Registre du commerce':services[service].label
+        <ul className="studio-breakdown">{financialServices.filter(service=>mode==='summary'||serviceOptions.some(ancfcc=>ancfcc===service)).map(service => {
+          const Icon = service==='commercial_register'||service==='urbanisme'||service==='ziara'?FileCheck2:dossierIcons[service]
+          const label = financeLabel(service)
           const serviceRows=summary.filter(row => row.service === service)
           const count=serviceRows.reduce((sum,row)=>sum+Number(row.dossiers),0)
           const subtotal=serviceRows.reduce((sum,row)=>sum+Math.round(Number(row.fees)*100),0)/100

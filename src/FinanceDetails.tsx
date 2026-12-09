@@ -3,15 +3,17 @@ import {amount,services,type AncfccService} from './ancfccServices'
 import {supabase} from './session'
 import GuidedDialog from './GuidedDialog'
 
-export type FinanceService=AncfccService|'commercial_register'
-type Row={owner_id:string;entry_id:string;source:'ancfcc'|'rc';service:FinanceService;business_date:string;created_at:string;
+import {portalKind,portalServices,type PortalService} from './portalServices'
+
+export type FinanceService=AncfccService|'commercial_register'|PortalService
+type Row={owner_id:string;entry_id:string;source:'ancfcc'|'rc'|'portal';service:FinanceService;business_date:string;created_at:string;
  creator_email:string|null;client_name:string|null;reference:string|null;title_keys:string[]|null;rc_court:string|null;rc_operation:string|null;
  service_fee:number;payment_status:'paid'|'on_account'|null;customer_due:number|null;received:number|null;receipt_revision:string|null}
 const size=25
-const label=(service:FinanceService)=>service==='commercial_register'?'Registre du commerce':services[service].label
+export const financeLabel=(service:FinanceService)=>service==='commercial_register'?'Registre du commerce':service==='urbanisme'||service==='ziara'?portalServices[service].label:services[service].label
 const key=(r:Row)=>r.source+':'+r.owner_id+':'+r.entry_id
 const dateFormat=new Intl.DateTimeFormat('fr-MA',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Casablanca'})
-function ref(r:Row){return r.reference?(r.source==='rc'?'RC ':'CPP ')+r.reference:r.source==='rc'?'Numéro RC non renseigné':'CPP non renseigné'}
+function ref(r:Row){if(r.source==='portal')return portalKind(r.service as PortalService,r.rc_operation??'');return r.reference?(r.source==='rc'?'RC ':'CPP ')+r.reference:r.source==='rc'?'Numéro RC non renseigné':'CPP non renseigné'}
 function title(key:string){try{const p=JSON.parse(key);if(Array.isArray(p))return p.filter(Boolean).join(' / ')}catch{/* older plain-text titles */}return key}
 function cash(r:Row){return r.received===null?'Montant non renseigné':amount(Number(r.received))}
 
@@ -33,14 +35,14 @@ export default function FinanceDetails({start,end,service,revision,onClear}:{sta
   return()=>{live=false}
  },[start,end,service,page,revision,change])
  return <section aria-label="Détail des frais" className="space-y-3 border-t pt-4">
-  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Détail des frais{service?' · '+label(service):''}</h3>
+  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Détail des frais{service?' · '+financeLabel(service):''}</h3>
   {service&&<button type="button" className="guided-button guided-button-secondary" onClick={onClear}>Tous les services</button>}</div>
-  <p className="text-sm text-slate-600">Ouvre une ligne pour voir son dossier ou son opération RC. Un montant encaissé non renseigné n’est pas compté comme zéro.</p>
+  <p className="text-sm text-slate-600">Ouvre une ligne pour voir son dossier ou son opération. Un montant encaissé non renseigné n’est pas compté comme zéro.</p>
   {notice&&<p role="status" className="text-emerald-800">{notice}</p>}
   {state==='loading'?<p role="status">Chargement du détail…</p>:state==='error'?<p role="alert">Le détail des frais est indisponible.</p>:rows.length?
    <ul className="divide-y rounded-xl border">{rows.slice(0,size).map(r=><li key={key(r)}>
     <button type="button" className="grid w-full min-w-0 gap-1 p-3 text-left hover:bg-slate-50 sm:grid-cols-3 sm:items-start" onClick={()=>{setNotice('');select(r)}}>
-     <span className="break-words"><strong>{r.client_name||ref(r)}</strong><span className="block text-sm text-slate-600">{label(r.service)} · {r.business_date}</span></span>
+     <span className="break-words"><strong>{r.client_name||ref(r)}</strong><span className="block text-sm text-slate-600">{financeLabel(r.service)} · {r.business_date}</span></span>
      <span className="break-words text-sm">{r.creator_email||'Compte '+r.owner_id.slice(0,8)}</span>
      <span className="text-sm"><b>Facturé : {amount(Number(r.service_fee))}</b><span className="block">Encaissé : {cash(r)}</span></span>
     </button>
@@ -69,11 +71,11 @@ function FinanceDossier({row:r,close,saved}:{row:Row;close:()=>void;saved:()=>vo
   }catch{setError('Impossible d’enregistrer le montant.')}
   finally{pending.current=false;setBusy(false)}
  }
- return <GuidedDialog title={r.source==='rc'?'Opération du registre du commerce':'Dossier ANCFCC'} onCancel={()=>{if(!busy)close()}}>
+ return <GuidedDialog title={r.source==='portal'?'Opération · '+financeLabel(r.service):r.source==='rc'?'Opération du registre du commerce':'Dossier ANCFCC'} onCancel={()=>{if(!busy)close()}}>
   <div className="space-y-3 text-sm">
    <p className="break-words text-base"><strong>{ref(r)}</strong>{r.client_name?' · '+r.client_name:''}</p>
    <dl className="grid gap-2 sm:grid-cols-2">
-    <div><dt>Service</dt><dd><strong>{label(r.service)}</strong></dd></div>
+    <div><dt>Service</dt><dd><strong>{financeLabel(r.service)}</strong></dd></div>
     <div><dt>Créé le</dt><dd><strong>{dateFormat.format(new Date(r.created_at))}</strong></dd></div>
     <div className="break-all"><dt>Enregistré par</dt><dd><strong>{r.creator_email||'Compte '+r.owner_id.slice(0,8)}</strong></dd></div>
     <div><dt>Frais facturés</dt><dd><strong>{amount(Number(r.service_fee))}</strong></dd></div>
