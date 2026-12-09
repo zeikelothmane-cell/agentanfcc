@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, ArrowRight, ArrowUpRight, FileText, LayoutDashboard, Menu, Pencil, Plus, Search, ShieldCheck, Trash2, Users, WalletCards, X } from 'lucide-react'
+import { AlertCircle, ArrowRight, ArrowUpRight, FileText, LayoutDashboard, Map as MapIcon, CalendarDays, Menu, Pencil, Plus, Search, ShieldCheck, Trash2, Users, WalletCards, X } from 'lucide-react'
 import IdentityEntry, { emptyIdentity, arabicValues, type Identity } from './IdentityEntry'
 import GuidedRequest from './GuidedRequest'
 import ServiceRegister from './ServiceRegister'
@@ -7,6 +7,9 @@ import CommercialRegister from './CommercialRegister'
 import {justiceRC} from './commercialRegister'
 import {useRcPortalReturn} from './RcPortalReturn'
 import RcOperations from './RcOperations'
+import PortalOperations from './PortalOperations'
+import {usePortalReturn} from './PortalReturn'
+import {portalServices,type PortalService} from './portalServices'
 import { StudioBrand } from './StudioVisual'
 import { api } from './api'
 import GuidedDialog from './GuidedDialog'
@@ -21,14 +24,22 @@ const navigation = [
   { id: 'demands', label: 'Demandes', icon: FileText },
   { id: 'guided', label: 'Assistant ANCFCC', icon: ShieldCheck },
   { id: 'commercial', label: 'Registre du commerce', icon: FileText },
+  { id: 'urbanisme', label: portalServices.urbanisme.label, icon: MapIcon },
+  { id: 'ziara', label: portalServices.ziara.label, icon: CalendarDays },
   { id: 'finance', label: 'Finances', icon: WalletCards },
 ] as const
 
 export default function App({ onSignOut, role, accountId }: { onSignOut: () => void; role: AccountRole; accountId:string }) {
-  const [section, setSection] = useState<Exclude<typeof navigation[number]['id'],'commercial'>>('dashboard')
+  const [section, setSection] = useState<Exclude<typeof navigation[number]['id'],'commercial'|PortalService>>('dashboard')
   const isAdmin = role === 'admin'
   const [financeVersion,setFinanceVersion]=useState(0)
   const rcReturn=useRcPortalReturn(accountId,()=>setFinanceVersion(n=>n+1))
+  const [portalHistory,setPortalHistory]=useState<PortalService|null>(null)
+  const portalReturn=usePortalReturn(accountId,portal=>{
+    setPortalHistory(portal)
+    setFinanceVersion(n=>n+1)
+    navigate('demands')
+  },!rcReturn.active)
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [showInternalRC,setShowInternalRC]=useState(false)
@@ -74,6 +85,8 @@ export default function App({ onSignOut, role, accountId }: { onSignOut: () => v
         <nav id="studio-nav" className={`studio-nav ${sidebarOpen?'studio-nav-open':''}`} aria-label="Navigation principale">
           {navigation.filter(item=>item.id!=='finance'||isAdmin).map(item => item.id==='commercial'
             ? <a key={item.id} href={justiceRC} target="_blank" rel="noopener noreferrer" onClick={()=>{rcReturn.opened();setSidebarOpen(false)}}><item.icon size={16} aria-hidden="true"/>{item.label}<ArrowUpRight size={13} aria-hidden="true"/></a>
+            : item.id==='urbanisme'||item.id==='ziara'
+            ? <a key={item.id} href={portalServices[item.id].url} target="_blank" rel="noopener noreferrer" onClick={()=>{portalReturn.opened(item.id as PortalService);setSidebarOpen(false)}}><item.icon size={16} aria-hidden="true"/>{item.label}<ArrowUpRight size={13} aria-hidden="true"/></a>
             : <button type="button" key={item.id} onClick={()=>navigate(item.id)}
               aria-current={section===item.id?'page':undefined}><item.icon size={16} aria-hidden="true"/>{item.label}</button>)}
         </nav>
@@ -86,6 +99,7 @@ export default function App({ onSignOut, role, accountId }: { onSignOut: () => v
     <main className="studio-main">
       <div key={section} className="studio-content studio-section-enter">
         {rcReturn.content}
+        {portalReturn.content}
         {error && <p role="alert" className="flex gap-2 rounded-xl bg-red-50 p-4 text-red-700"><AlertCircle size={17}/>{error}</p>}
         {section==='dashboard' && <>
           <section className="studio-hero">
@@ -125,6 +139,11 @@ export default function App({ onSignOut, role, accountId }: { onSignOut: () => v
           <button type="button" className="guided-button guided-button-secondary mt-4" aria-expanded={showInternalRC}
             onClick={()=>setShowInternalRC(value=>!value)}>{showInternalRC?'Masquer les dossiers RC':'Dossiers RC déjà enregistrés'}</button>
           {showInternalRC&&<CommercialRegister clients={clients} adminAccountId={isAdmin?accountId:undefined}/>}
+          {(Object.keys(portalServices) as PortalService[]).map(portal=><div key={portal} className="mt-3">
+            <button type="button" className="guided-button guided-button-secondary mb-2" aria-expanded={portalHistory===portal}
+             onClick={()=>setPortalHistory(old=>old===portal?null:portal)}>{portalServices[portal].history}{portalHistory===portal?' · masquer':''}</button>
+            {portalHistory===portal&&<PortalOperations portal={portal} admin={isAdmin} revision={financeVersion} onChanged={()=>setFinanceVersion(n=>n+1)}/>}
+          </div>)}
         </>}
         {section==='guided' && <GuidedRequest clients={clients} showSummary={isAdmin} onClientSaved={client=>setClients(old=>[client,...old])}/>}
         {section==='finance' && isAdmin && <>

@@ -255,7 +255,7 @@ textarea.input { height: auto; padding: 10px 12px; }
 .studio-brand { display: inline-flex; flex: none; align-items: center; gap: .55rem; font-size: .93rem; font-weight: 800; letter-spacing: -.035em; line-height: 1.1; }
 .studio-brand strong { display: block; margin-top: .14rem; text-transform: none; font-size: .74rem; font-weight: 550; letter-spacing: 0; color: #4e6359; }
 .studio-brand-mark { display: grid; place-items: center; width: 2.45rem; height: 2.45rem; border-radius: .85rem; color: #e8ebca; background: var(--studio-ink); }
-.studio-nav { display: flex; align-items: center; gap: .2rem; padding: .22rem; }
+.studio-nav { display: flex; align-items: center; flex-wrap: wrap; gap: .2rem; padding: .22rem; }
 .studio-nav :is(button,a) { display: flex; align-items: center; gap: .35rem; padding: .53rem .7rem; border-radius: 2rem; white-space: nowrap; font-size: .78rem; font-weight: 600; color: #3d534a; }
 .studio-nav :is(button,a):hover { background: #f0f3eb; }
 .studio-nav button[aria-current] { background: #e4efd9; color: #142f24; }
