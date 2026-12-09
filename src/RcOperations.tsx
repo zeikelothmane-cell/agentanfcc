@@ -58,6 +58,7 @@ export default function RcOperations({revision,isAdmin=false,onChanged}:{revisio
  }
  return <section className="space-y-3 rounded-xl bg-white p-4" aria-label="Opérations du registre du commerce">
   <h2 className="font-bold">Opérations RC</h2>
+  {!isAdmin&&<p className="text-sm text-slate-600">Pour supprimer une opération, transmets le numéro RC et la date à l’administrateur.</p>}
   <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
    <label>Rechercher par numéro RC<input className="input" inputMode="numeric" value={filter} maxLength={20} onChange={e=>setFilter(e.target.value)}/></label>
    <button type="submit" className="guided-button guided-button-secondary">Rechercher</button>
