@@ -118,7 +118,7 @@ export default function App({ onSignOut, role, accountId }: { onSignOut: () => v
           onEdit={client=>setClientModal({client})} onDelete={client=>void deleteClient(client)}/></div>}
         {section==='demands' && <>
           <PageHeader title="Demandes" action="Nouvelle demande" onAction={()=>navigate('guided')}/>
-          <ServiceRegister revision={0} mode="manage" defaultPeriod="all"/>
+          <ServiceRegister revision={0} mode="manage" defaultPeriod="all" adminAccountId={isAdmin?accountId:undefined}/>
           <button type="button" className="guided-button guided-button-secondary mt-4" aria-expanded={showRcOperations}
             onClick={()=>setShowRcOperations(value=>!value)}>{showRcOperations?'Masquer les opérations RC':'Opérations RC'}</button>
           {showRcOperations&&<RcOperations revision={financeVersion} isAdmin={isAdmin} onChanged={()=>setFinanceVersion(n=>n+1)}/>}

@@ -13,6 +13,9 @@ import {customerFollowUpFields,whatsappNumber,type CustomerFollowUp as FollowUp,
 
 type Entry = {
   id: string
+  owner_id?: string
+  operator_name?: string
+  total_count?: number
   business_date: string
   first_name: string
   last_name: string
@@ -43,8 +46,8 @@ function titleLabel(key: string) {
   return key
 }
 
-function DossierCard({ entry, deleting, onFollow, onEdit, onRemove, onShare, onTicket }: {
-  entry: Entry; deleting: boolean; onFollow: () => void; onEdit: () => void; onRemove: () => void; onShare: () => void; onTicket: () => void
+function DossierCard({ entry, deleting, readOnly, onFollow, onEdit, onRemove, onShare, onTicket }: {
+  entry: Entry; deleting: boolean; readOnly: boolean; onFollow: () => void; onEdit: () => void; onRemove: () => void; onShare: () => void; onTicket: () => void
 }) {
   const name = [entry.first_name, entry.last_name].filter(Boolean).join(' ')
   const initials = [entry.first_name, entry.last_name].map(value => Array.from(value.trim())[0]).join('').toUpperCase()
@@ -55,6 +58,7 @@ function DossierCard({ entry, deleting, onFollow, onEdit, onRemove, onShare, onT
       <header className="dossier-card-header">
         <span className="dossier-avatar" aria-hidden="true">{initials}</span>
         <div className="min-w-0">
+          {entry.operator_name&&<p className="mb-1 break-words text-xs text-slate-700">Enregistré par : <strong>{entry.operator_name}</strong></p>}
           <h3 className="dossier-name">{name}</h3>
           <p className="dossier-service"><Icon size={16} aria-hidden="true"/> {services[entry.service].label}</p>
         </div>
@@ -80,12 +84,12 @@ function DossierCard({ entry, deleting, onFollow, onEdit, onRemove, onShare, onT
       </div>}
       <footer className="dossier-actions">
         <button type="button" className="dossier-follow" onClick={onFollow}>Suivre CPP <ArrowUpRight size={17} aria-hidden="true"/></button>
-        {entry.delivery_channel==='whatsapp'&&!entry.whatsapp_sent_at&&<button type="button" className="dossier-edit" onClick={onShare}>Préparer WhatsApp</button>}
+        {!readOnly&&entry.delivery_channel==='whatsapp'&&!entry.whatsapp_sent_at&&<button type="button" className="dossier-edit" onClick={onShare}>Préparer WhatsApp</button>}
         <button type="button" className="dossier-edit" onClick={onTicket}>Ticket de dépôt</button>
-        <button type="button" className="dossier-edit" onClick={onEdit}><Pencil size={15} aria-hidden="true"/> Modifier</button>
+        {!readOnly&&<><button type="button" className="dossier-edit" onClick={onEdit}><Pencil size={15} aria-hidden="true"/> Modifier</button>
         <button type="button" className="dossier-remove" disabled={deleting} onClick={onRemove} aria-label={'Supprimer le dossier de ' + name} title="Supprimer">
           <Trash2 size={16} aria-hidden="true"/>
-        </button>
+        </button></>}
       </footer>
     </article>
   </li>
@@ -99,8 +103,8 @@ function dateRange(date: string, period: Period) {
   return [date, iso(year, month, day + 1)]
 }
 
-export default function ServiceRegister({ revision, mode = 'history', defaultPeriod = 'day', financeDetails = false }: {
-  revision: number; mode?: 'history' | 'manage' | 'summary'; defaultPeriod?: Period; financeDetails?: boolean
+export default function ServiceRegister({ revision, mode = 'history', defaultPeriod = 'day', financeDetails = false, adminAccountId }: {
+  revision: number; mode?: 'history' | 'manage' | 'summary'; defaultPeriod?: Period; financeDetails?: boolean; adminAccountId?: string
 }) {
   const [date, setDate] = useState(businessDate)
   const [period, setPeriod] = useState<Period>(defaultPeriod)
@@ -132,7 +136,10 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
     if (mode==='manage'&&filter==='due') query=query.eq('customer_payment_status','on_account')
     if (mode==='manage'&&filter==='whatsapp') query=query.eq('delivery_channel','whatsapp').is('whatsapp_sent_at',null)
     if (period !== 'all') query = query.gte('business_date', start).lt('business_date', end)
-    const history = mode === 'summary' ? Promise.resolve(null) : query
+    const history = mode === 'summary' ? Promise.resolve(null)
+      : mode === 'manage' && adminAccountId
+      ? supabase.rpc('admin_team_dossiers', {p_start:period==='all'?null:start,p_end:period==='all'?null:end,p_filter:filter,p_offset:page*pageSize})
+      : query
       .order('created_at', { ascending: false }).order('id', { ascending: false })
       .range(page * pageSize, (page + 1) * pageSize - 1)
     const stats = mode === 'manage' ? Promise.resolve(null) : supabase.rpc('ancfcc_service_summary', {
@@ -142,18 +149,19 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
       if (!active) return
       if (rows?.error || aggregates?.error) { setError(true); return }
       const grouped = ((aggregates?.data ?? []) as Summary[]).filter(row=>mode==='summary'||row.service!=='commercial_register')
-      const count = rows?.count ?? grouped.reduce((sum, row) => sum + Number(row.dossiers), 0)
+      const result=(rows?.data ?? []) as Entry[]
+      const count = rows?.count ?? (mode==='manage'&&adminAccountId ? Number(result[0]?.total_count??0) : grouped.reduce((sum, row) => sum + Number(row.dossiers), 0))
       if (page > 0 && page * pageSize >= count) {
         setPage(Math.max(0, Math.ceil(count / pageSize) - 1))
         return
       }
-      setEntries((rows?.data ?? []) as Entry[])
+      setEntries(result)
       setSummary(grouped)
       setTotal(count)
     }).catch(() => { if (active) setError(true) })
       .finally(() => { if (active) setBusy(false) })
     return () => { active = false }
-  }, [date, period, page, revision, change, mode, filter])
+  }, [date, period, page, revision, change, mode, filter, adminAccountId])
 
   async function remove(entry: Entry) {
     if (!supabase || deleting || !window.confirm(`Supprimer définitivement le dossier CPP ${entry.cpp} ?`)) return
@@ -195,6 +203,7 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
     <div className={mode === 'manage' ? 'dossier-toolbar' : 'space-y-3'}>
     <h2 className="text-lg font-bold">{mode==='manage' ? 'Dossiers enregistrés' : 'Historique et frais de service'}</h2>
     {mode==='manage' && <TrackingFavourite/>}
+    {mode==='manage' && adminAccountId && <p className="text-sm text-slate-600">Tous les dossiers de l’équipe. Les dossiers d’un autre opérateur sont en lecture seule.</p>}
     {mode==='manage' && <label>Suivi client<select className="input" value={filter} onChange={e=>{setFilter(e.target.value as typeof filter);setPage(0)}}>
       <option value="all">Tous les dossiers</option><option value="due">À encaisser</option><option value="whatsapp">WhatsApp à envoyer</option>
     </select></label>}
@@ -230,7 +239,7 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
         <tbody>{[...byPeriod].map(([key, value]) => <tr key={key} className="border-t"><td>{period === 'year' ? key.slice(0, 7) : key}</td><td>{value.count}</td><td>{amount(value.cents / 100)}</td></tr>)}</tbody>
       </table>}
       {mode==='manage' && (entries.length > 0 ? <ul className="dossier-grid">
-        {entries.map(entry => <DossierCard key={entry.id} entry={entry} deleting={deleting}
+        {entries.map(entry => <DossierCard key={entry.id} entry={entry} deleting={deleting} readOnly={!!adminAccountId&&entry.owner_id!==adminAccountId}
           onFollow={()=>follow(entry.cpp)} onEdit={()=>setEditing(entry)} onRemove={()=>void remove(entry)} onShare={()=>setSharing(entry)} onTicket={()=>setTicket(entry)}/>)}
       </ul> : <div className="dossier-empty">
         <FolderOpen size={26} aria-hidden="true"/>
