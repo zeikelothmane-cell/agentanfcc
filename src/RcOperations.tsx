@@ -3,6 +3,7 @@ import {supabase} from './session'
 import {parseRcFee,parseRcNumber,standardRcOperation} from './rcPortalFee'
 import {amount} from './ancfccServices'
 import GuidedDialog from './GuidedDialog'
+import DepositTicketDialog from './DepositTicketDialog'
 
 type Row={visit_id:string;rc_number:string|null;rc_court:string|null;operation_kind:string|null;business_date:string}
 type AdminRow=Row&{owner_id:string;service_fee:number;version:number}
@@ -21,6 +22,7 @@ export default function RcOperations({revision,isAdmin=false,onChanged}:{revisio
  const [error,setError]=useState(false)
  const [notice,setNotice]=useState('')
  const [change,setChange]=useState<Change|null>(null)
+ const [ticket,setTicket]=useState<Row|null>(null)
  useEffect(()=>{
   if(!supabase){setLoadError(true);setLoading(false);return}
   let live=true
@@ -67,6 +69,7 @@ export default function RcOperations({revision,isAdmin=false,onChanged}:{revisio
      return <li key={admin?admin.owner_id+':'+row.visit_id:row.visit_id} className="space-y-2 py-3">
       <div className="flex flex-wrap gap-2"><strong>{row.rc_number?'RC '+row.rc_number:'Numéro RC non renseigné'}</strong><span>{businessDate.format(new Date(row.business_date+'T00:00:00Z'))}</span></div>
       <div>{row.operation_kind||'Opération RC enregistrée avant la mise à jour'}{row.rc_court?' · '+row.rc_court:''}</div>
+      <button type="button" className="guided-button guided-button-secondary" onClick={()=>setTicket(row)}>Ticket de dépôt</button>
       {admin&&<>
        <p>Frais de service : <strong>{amount(Number(admin.service_fee))}</strong></p>
        <div className="flex flex-wrap gap-2">
@@ -81,6 +84,7 @@ export default function RcOperations({revision,isAdmin=false,onChanged}:{revisio
     <button type="button" disabled={page===0} onClick={()=>setPage(page-1)}>Précédent</button>
     <button type="button" disabled={!hasMore} onClick={()=>setPage(page+1)}>Suivant</button>
    </div>}
+   {ticket&&<DepositTicketDialog close={()=>setTicket(null)} ticket={{firstName:'',lastName:'',service:ticket.operation_kind||'Registre du commerce',businessDate:ticket.business_date,rc:{number:ticket.rc_number,court:ticket.rc_court}}}/>}
    {isAdmin&&change&&<ManageRcOperation change={change} close={()=>setChange(null)} onSaved={message=>{setChange(null);setNotice(message);onChanged()}}/>}
  </section>
 }
