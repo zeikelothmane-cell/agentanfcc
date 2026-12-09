@@ -1,0 +1,29 @@
+.deposit-ticket { color:#161b17; font-family:system-ui,sans-serif; font-size:.86rem; line-height:1.38; overflow-wrap:anywhere; }
+.deposit-ticket-preview { margin-top:.8rem; padding:.85rem; border:1px solid #d8e5dd; border-radius:.8rem; }
+.deposit-ticket-print { display:none; }
+.deposit-ticket-header { border-bottom:2px solid #20392b; padding-bottom:.45rem; }
+.deposit-ticket-header p { font-size:.72rem; font-weight:750; letter-spacing:.1em; }
+.deposit-ticket-header h1 { font-size:1.45rem; font-weight:750; line-height:1.15; margin:.2rem 0; }
+.deposit-ticket-header time { font-size:.8rem; }
+.deposit-ticket-identity { display:grid; grid-template-columns:1fr 1fr; gap:.4rem .75rem; margin:.55rem 0; }
+.deposit-ticket-wide { grid-column:1 / -1; }
+.deposit-ticket-identity dt,.deposit-ticket-code span { font-size:.74rem; color:#36473d; }
+.deposit-ticket-identity dd { font-weight:650; }
+.deposit-ticket-code { padding:.38rem .6rem; margin:.6rem 0; border:1px solid #829287; }
+.deposit-ticket-code strong { display:block; font-size:1rem; letter-spacing:.025em; }
+.deposit-ticket-title { font-weight:750; margin:.65rem 0 .18rem; }
+.deposit-ticket-table { width:100%; border-collapse:collapse; table-layout:fixed; }
+.deposit-ticket-table th,.deposit-ticket-table td { padding:.25rem .35rem; border:1px solid #829287; text-align:left; vertical-align:top; }
+.deposit-ticket-table th:first-child { width:54%; }
+.deposit-ticket-due { margin:.6rem 0 0; }
+.deposit-ticket-disclaimer { margin-top:.65rem; border-top:1px solid #829287; padding-top:.38rem; font-size:.71rem; color:#36473d; }
+@page deposit-ticket { size:A5; margin:10mm; }
+@media print {
+ body.deposit-ticket-print-mode { margin:0!important; padding:0!important; min-height:0!important; background:white!important; }
+ body.deposit-ticket-print-mode > :not(.deposit-ticket-print) { display:none!important; }
+ body.deposit-ticket-print-mode > .deposit-ticket-print { display:block!important; page:deposit-ticket; max-width:128mm; margin:0 auto; position:static; }
+ .deposit-ticket-print .deposit-ticket-header,.deposit-ticket-print .deposit-ticket-identity,.deposit-ticket-print .deposit-ticket-code,
+ .deposit-ticket-print .deposit-ticket-table tr,.deposit-ticket-print .deposit-ticket-disclaimer { break-inside:avoid; }
+ .deposit-ticket-print .deposit-ticket-title { break-after:avoid; }
+ .deposit-ticket-print .deposit-ticket-table thead { display:table-header-group; }
+}

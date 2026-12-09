@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {supabase} from './session'
 import CustomerFollowUp from './CustomerFollowUp'
 import WhatsAppDelivery from './WhatsAppDelivery'
+import DepositTicketDialog from './DepositTicketDialog'
 import {amount} from './ancfccServices'
 import {emptyRC,editRC,justiceRC,justiceRCPdf,ompicRC,rcPayload,rcStatuses,type RCDraft,type RCRow,type RCStatus} from './commercialRegister'
 import type {Client} from './types'
@@ -11,6 +12,7 @@ export default function CommercialRegister({clients}:{clients:Client[]}){
  const [form,setForm]=useState<RCDraft>(emptyRC)
  const [edited,setEdited]=useState<RCRow|null>(null)
  const [sharing,setSharing]=useState<RCRow|null>(null)
+ const [ticket,setTicket]=useState<RCRow|null>(null)
  const [status,setStatus]=useState('')
  const [failure,setFailure]=useState('')
  const [loading,setLoading]=useState(true)
@@ -126,6 +128,7 @@ export default function CommercialRegister({clients}:{clients:Client[]}){
      </div>}
      <div className="flex flex-wrap gap-2">
       <button type="button" className="guided-button guided-button-secondary" onClick={()=>startEdit(row)}>Modifier</button>
+      {row.stage!=='draft'&&<button type="button" className="guided-button guided-button-secondary" onClick={()=>setTicket(row)}>Ticket de dépôt</button>}
       {row.request_code&&<a href={justiceRCPdf} className="guided-button guided-button-secondary" target="_blank" rel="noopener noreferrer">Ouvrir la délivrance</a>}
       {row.stage==='ready'&&row.delivery_channel==='whatsapp'&&!row.whatsapp_sent_at&&<button className="guided-button guided-button-primary" type="button" onClick={()=>setSharing(row)}>Préparer WhatsApp</button>}
      </div>
@@ -136,6 +139,7 @@ export default function CommercialRegister({clients}:{clients:Client[]}){
     <button type="button" disabled={(page+1)*20>=count} onClick={()=>setPage(page+1)}>Suivant</button>
    </div>}
   </div>
+  {ticket&&<DepositTicketDialog close={()=>setTicket(null)} ticket={{firstName:ticket.first_name,lastName:ticket.last_name,service:'Extrait du registre du commerce',customerDue:ticket.customer_payment_status==='on_account'?ticket.customer_due:null,rc:{number:ticket.rc_number,court:ticket.court,business:ticket.business_name}}}/>}
   {sharing&&<WhatsAppDelivery name={sharing.first_name+' '+sharing.last_name} phone={sharing.phone||''} service="commercial_register"
     sent={!!sharing.whatsapp_sent_at} onClose={()=>setSharing(null)} onConfirmSent={()=>markSent(sharing)}/>}
  </section>

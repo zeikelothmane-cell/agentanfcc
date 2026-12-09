@@ -7,6 +7,8 @@ import useCppTracking, { TrackingFavourite } from './CppTracking'
 import CustomerFollowUp from './CustomerFollowUp'
 import WhatsAppDelivery from './WhatsAppDelivery'
 import FinanceDetails, {type FinanceService} from './FinanceDetails'
+import DepositTicketDialog from './DepositTicketDialog'
+import {ancfccDepositTicket} from './depositTicket'
 import {customerFollowUpFields,whatsappNumber,type CustomerFollowUp as FollowUp,type PaymentStatus,type DeliveryChannel} from './customerDelivery'
 
 type Entry = {
@@ -41,8 +43,8 @@ function titleLabel(key: string) {
   return key
 }
 
-function DossierCard({ entry, deleting, onFollow, onEdit, onRemove, onShare }: {
-  entry: Entry; deleting: boolean; onFollow: () => void; onEdit: () => void; onRemove: () => void; onShare: () => void
+function DossierCard({ entry, deleting, onFollow, onEdit, onRemove, onShare, onTicket }: {
+  entry: Entry; deleting: boolean; onFollow: () => void; onEdit: () => void; onRemove: () => void; onShare: () => void; onTicket: () => void
 }) {
   const name = [entry.first_name, entry.last_name].filter(Boolean).join(' ')
   const initials = [entry.first_name, entry.last_name].map(value => Array.from(value.trim())[0]).join('').toUpperCase()
@@ -79,6 +81,7 @@ function DossierCard({ entry, deleting, onFollow, onEdit, onRemove, onShare }: {
       <footer className="dossier-actions">
         <button type="button" className="dossier-follow" onClick={onFollow}>Suivre CPP <ArrowUpRight size={17} aria-hidden="true"/></button>
         {entry.delivery_channel==='whatsapp'&&!entry.whatsapp_sent_at&&<button type="button" className="dossier-edit" onClick={onShare}>Préparer WhatsApp</button>}
+        <button type="button" className="dossier-edit" onClick={onTicket}>Ticket de dépôt</button>
         <button type="button" className="dossier-edit" onClick={onEdit}><Pencil size={15} aria-hidden="true"/> Modifier</button>
         <button type="button" className="dossier-remove" disabled={deleting} onClick={onRemove} aria-label={'Supprimer le dossier de ' + name} title="Supprimer">
           <Trash2 size={16} aria-hidden="true"/>
@@ -106,6 +109,7 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
   const [financeStart,financeEnd]=dateRange(date,period)
   const [filter, setFilter] = useState<'all'|'due'|'whatsapp'>('all')
   const [sharing,setSharing] = useState<Entry|null>(null)
+  const [ticket,setTicket]=useState<Entry|null>(null)
   const [entries, setEntries] = useState<Entry[]>([])
   const [summary, setSummary] = useState<Summary[]>([])
   const [busy, setBusy] = useState(true)
@@ -227,7 +231,7 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
       </table>}
       {mode==='manage' && (entries.length > 0 ? <ul className="dossier-grid">
         {entries.map(entry => <DossierCard key={entry.id} entry={entry} deleting={deleting}
-          onFollow={()=>follow(entry.cpp)} onEdit={()=>setEditing(entry)} onRemove={()=>void remove(entry)} onShare={()=>setSharing(entry)}/>)}
+          onFollow={()=>follow(entry.cpp)} onEdit={()=>setEditing(entry)} onRemove={()=>void remove(entry)} onShare={()=>setSharing(entry)} onTicket={()=>setTicket(entry)}/>)}
       </ul> : <div className="dossier-empty">
         <FolderOpen size={26} aria-hidden="true"/>
         <h3>Aucun dossier sur cette période</h3>
@@ -246,6 +250,7 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
         <button type="button" disabled={(page + 1) * pageSize >= total} onClick={() => setPage(page + 1)}>Suivant</button>
       </div>}
     </>}
+    {ticket&&<DepositTicketDialog ticket={ancfccDepositTicket(ticket)} close={()=>setTicket(null)}/>}
     {sharing&&<WhatsAppDelivery name={sharing.first_name+' '+sharing.last_name} phone={sharing.phone} service={sharing.service}
       sent={!!sharing.whatsapp_sent_at} onClose={()=>setSharing(null)} onConfirmSent={()=>markWhatsAppSent(sharing)}/>}
     {editing && <EditDossier entry={editing} close={()=>setEditing(null)} saved={()=>{

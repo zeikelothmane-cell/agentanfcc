@@ -12,6 +12,8 @@ import TitlePaste from './TitlePaste'
 import PortalLaunch from './PortalLaunch'
 import GuidedDialog from './GuidedDialog'
 import ServiceRegister from './ServiceRegister'
+import DepositTicketDialog from './DepositTicketDialog'
+import {ancfccDepositTicket,type DepositTicket} from './depositTicket'
 import { duplicateTitle, titleKey } from './titleImport'
 import { amount, businessDate, normalizeCpp, normalizePhone, officialUrl, serviceOptions, services, type AncfccService } from './ancfccServices'
 type Title = { office: string; number: string; index: string; special: string }
@@ -36,6 +38,8 @@ export default function GuidedRequest({clients,showSummary,onClientSaved}:{clien
  const [customer,setCustomer]=useState(emptyFollowUp)
  const [clientNotice,setClientNotice]=useState('')
  const [revision,setRevision]=useState(0)
+ const [lastTicket,setLastTicket]=useState<DepositTicket|null>(null)
+ const [ticketOpen,setTicketOpen]=useState(false)
  const saving=useRef(false)
  const feeInput=useRef<HTMLInputElement>(null)
  const serviceInput=useRef<HTMLButtonElement>(null)
@@ -181,6 +185,7 @@ export default function GuidedRequest({clients,showSummary,onClientSaved}:{clien
     return
    }
    if(error)throw error
+   setLastTicket(ancfccDepositTicket({first_name:identity.first.trim(),last_name:identity.last.trim(),service,cpp:code,business_date:businessDate(),title_keys:completeTitles.map(titleKey),...followUp}))
    reset()
    setRevision(value=>value+1)
    setMessage('')
@@ -237,7 +242,7 @@ export default function GuidedRequest({clients,showSummary,onClientSaved}:{clien
     const Icon=serviceIcons[option]
     return <button key={option} ref={index===0?serviceInput:undefined} type="button" className="guided-service" data-service={option}
      disabled={busy||scanBusy} aria-pressed={selectedService===option} aria-controls={selectedService?'guided-form':undefined}
-     onClick={()=>{if(option!==selectedService){lastAlarm.current='';setDuplicateAlarm(false)}setService(option);setTitles(old=>old.map(title=>normalizeTitle(title,option)))}}>
+     onClick={()=>{if(option!==selectedService){lastAlarm.current='';setDuplicateAlarm(false);setRegisterMessage('')}setService(option);setTitles(old=>old.map(title=>normalizeTitle(title,option)))}}>
      <span className="guided-service-icon"><Icon size={23} strokeWidth={1.7}/></span>
      <span className="guided-service-copy">
       <strong>{services[option].label}</strong>
@@ -248,7 +253,9 @@ export default function GuidedRequest({clients,showSummary,onClientSaved}:{clien
    })}
   </div>
  </section>
- {registerMessage.startsWith('Dossier enregistré')&&<p role="status" className="guided-success">{registerMessage}</p>}
+ {registerMessage.startsWith('Dossier enregistré')&&<div className="guided-success flex flex-wrap items-center gap-3"><p role="status">{registerMessage}</p>
+  {lastTicket&&<button type="button" className="guided-button guided-button-secondary" onClick={()=>setTicketOpen(true)}>Ticket de dépôt</button>}</div>}
+ {ticketOpen&&lastTicket&&<DepositTicketDialog ticket={lastTicket} close={()=>setTicketOpen(false)}/>}
  {message&&!selectedService&&<p role="status">{message}</p>}
  {selectedService&&<div id="guided-form" className="guided-form studio-section-enter">
   <div className="guided-form-title">
