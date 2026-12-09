@@ -46,8 +46,8 @@ function titleLabel(key: string) {
   return key
 }
 
-function DossierCard({ entry, deleting, readOnly, onFollow, onEdit, onRemove, onShare, onTicket }: {
-  entry: Entry; deleting: boolean; readOnly: boolean; onFollow: () => void; onEdit: () => void; onRemove: () => void; onShare: () => void; onTicket: () => void
+function DossierCard({ entry, deleting, readOnly, canDelete, onFollow, onEdit, onRemove, onShare, onTicket }: {
+  entry: Entry; deleting: boolean; readOnly: boolean; canDelete: boolean; onFollow: () => void; onEdit: () => void; onRemove: () => void; onShare: () => void; onTicket: () => void
 }) {
   const name = [entry.first_name, entry.last_name].filter(Boolean).join(' ')
   const initials = [entry.first_name, entry.last_name].map(value => Array.from(value.trim())[0]).join('').toUpperCase()
@@ -86,10 +86,10 @@ function DossierCard({ entry, deleting, readOnly, onFollow, onEdit, onRemove, on
         <button type="button" className="dossier-follow" onClick={onFollow}>Suivre CPP <ArrowUpRight size={17} aria-hidden="true"/></button>
         {!readOnly&&entry.delivery_channel==='whatsapp'&&!entry.whatsapp_sent_at&&<button type="button" className="dossier-edit" onClick={onShare}>Préparer WhatsApp</button>}
         <button type="button" className="dossier-edit" onClick={onTicket}>Ticket de dépôt</button>
-        {!readOnly&&<><button type="button" className="dossier-edit" onClick={onEdit}><Pencil size={15} aria-hidden="true"/> Modifier</button>
-        <button type="button" className="dossier-remove" disabled={deleting} onClick={onRemove} aria-label={'Supprimer le dossier de ' + name} title="Supprimer">
+        {!readOnly&&<button type="button" className="dossier-edit" onClick={onEdit}><Pencil size={15} aria-hidden="true"/> Modifier</button>}
+        {canDelete&&<button type="button" className="dossier-remove" disabled={deleting} onClick={onRemove} aria-label={'Supprimer le dossier de ' + name} title="Supprimer">
           <Trash2 size={16} aria-hidden="true"/>
-        </button></>}
+        </button>}
       </footer>
     </article>
   </li>
@@ -123,6 +123,7 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
   const [editing, setEditing] = useState<Entry | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [actionError, setActionError] = useState('')
+  const [actionNotice, setActionNotice] = useState('')
   const { follow, notice } = useCppTracking()
 
   useEffect(() => {
@@ -164,13 +165,16 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
   }, [date, period, page, revision, change, mode, filter, adminAccountId])
 
   async function remove(entry: Entry) {
-    if (!supabase || deleting || !window.confirm(`Supprimer définitivement le dossier CPP ${entry.cpp} ?`)) return
+    if (!supabase || !adminAccountId || !entry.owner_id || deleting || !window.confirm(`Supprimer définitivement le dossier CPP ${entry.cpp} et retirer les frais associés de l’historique de l’agent ? La demande officielle n’est pas annulée.`)) return
     setDeleting(true)
     setActionError('')
+    setActionNotice('')
     try {
-      const { data, error } = await supabase.from('ancfcc_service_register')
-        .delete().eq('id', entry.id).select('id').maybeSingle()
-      if (error || !data) throw new Error('Suppression du dossier impossible.')
+      const { data, error } = await supabase.rpc('admin_delete_ancfcc_dossier', {
+        p_id: entry.id, p_owner_id: entry.owner_id, p_cpp: entry.cpp,
+      })
+      if (error || data !== true) throw new Error('Suppression du dossier impossible.')
+      setActionNotice('Dossier supprimé de l’agent.')
       setChange(value => value + 1)
     } catch {
       setActionError('Suppression du dossier impossible.')
@@ -219,7 +223,10 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
     </div>
     </div>
     {busy ? <p role="status">Chargement…</p> : error ? <p role="alert">L’historique est indisponible.</p> : <>
-      {mode==='manage' ? <p className="dossier-count">{total} {total===1 ? 'dossier' : 'dossiers'}</p> : <>
+      {mode==='manage' ? <>
+        <p className="dossier-count">{total} {total===1 ? 'dossier' : 'dossiers'}</p>
+        {!adminAccountId&&<p className="text-sm text-slate-600">Pour supprimer un dossier, transmets son CPP à l’administrateur.</p>}
+      </> : <>
         <dl className="studio-metrics">
           <div><dt>Dossiers enregistrés</dt><dd>{total}</dd></div>
           <div><dt>Frais de service facturés</dt><dd>{amount(fees)}</dd></div>
@@ -239,7 +246,7 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
         <tbody>{[...byPeriod].map(([key, value]) => <tr key={key} className="border-t"><td>{period === 'year' ? key.slice(0, 7) : key}</td><td>{value.count}</td><td>{amount(value.cents / 100)}</td></tr>)}</tbody>
       </table>}
       {mode==='manage' && (entries.length > 0 ? <ul className="dossier-grid">
-        {entries.map(entry => <DossierCard key={entry.id} entry={entry} deleting={deleting} readOnly={!!adminAccountId&&entry.owner_id!==adminAccountId}
+        {entries.map(entry => <DossierCard key={entry.id} entry={entry} deleting={deleting} canDelete={!!adminAccountId&&!!entry.owner_id} readOnly={!!adminAccountId&&entry.owner_id!==adminAccountId}
           onFollow={()=>follow(entry.cpp)} onEdit={()=>setEditing(entry)} onRemove={()=>void remove(entry)} onShare={()=>setSharing(entry)} onTicket={()=>setTicket(entry)}/>)}
       </ul> : <div className="dossier-empty">
         <FolderOpen size={26} aria-hidden="true"/>
@@ -259,6 +266,7 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
         <button type="button" disabled={(page + 1) * pageSize >= total} onClick={() => setPage(page + 1)}>Suivant</button>
       </div>}
     </>}
+    {actionNotice&&<p role="status">{actionNotice}</p>}
     {ticket&&<DepositTicketDialog ticket={ancfccDepositTicket(ticket)} close={()=>setTicket(null)}/>}
     {sharing&&<WhatsAppDelivery name={sharing.first_name+' '+sharing.last_name} phone={sharing.phone} service={sharing.service}
       sent={!!sharing.whatsapp_sent_at} onClose={()=>setSharing(null)} onConfirmSent={()=>markWhatsAppSent(sharing)}/>}
