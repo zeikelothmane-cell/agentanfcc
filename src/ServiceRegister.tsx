@@ -6,6 +6,7 @@ import { titleKey } from './titleImport'
 import useCppTracking, { TrackingFavourite } from './CppTracking'
 import CustomerFollowUp from './CustomerFollowUp'
 import WhatsAppDelivery from './WhatsAppDelivery'
+import FinanceDetails, {type FinanceService} from './FinanceDetails'
 import {customerFollowUpFields,whatsappNumber,type CustomerFollowUp as FollowUp,type PaymentStatus,type DeliveryChannel} from './customerDelivery'
 
 type Entry = {
@@ -95,12 +96,14 @@ function dateRange(date: string, period: Period) {
   return [date, iso(year, month, day + 1)]
 }
 
-export default function ServiceRegister({ revision, mode = 'history', defaultPeriod = 'day' }: {
-  revision: number; mode?: 'history' | 'manage' | 'summary'; defaultPeriod?: Period
+export default function ServiceRegister({ revision, mode = 'history', defaultPeriod = 'day', financeDetails = false }: {
+  revision: number; mode?: 'history' | 'manage' | 'summary'; defaultPeriod?: Period; financeDetails?: boolean
 }) {
   const [date, setDate] = useState(businessDate)
   const [period, setPeriod] = useState<Period>(defaultPeriod)
   const [page, setPage] = useState(0)
+  const [financeService,setFinanceService]=useState<FinanceService|null>(null)
+  const [financeStart,financeEnd]=dateRange(date,period)
   const [filter, setFilter] = useState<'all'|'due'|'whatsapp'>('all')
   const [sharing,setSharing] = useState<Entry|null>(null)
   const [entries, setEntries] = useState<Entry[]>([])
@@ -214,7 +217,8 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
           const serviceRows=summary.filter(row => row.service === service)
           const count=serviceRows.reduce((sum,row)=>sum+Number(row.dossiers),0)
           const subtotal=serviceRows.reduce((sum,row)=>sum+Math.round(Number(row.fees)*100),0)/100
-          return <li key={service}><Icon size={17} aria-hidden="true"/><span>{label}</span><strong>{count} · {amount(subtotal)}</strong></li>
+          return <li key={service}><Icon size={17} aria-hidden="true"/><span>{label}</span><strong>{count} · {amount(subtotal)}</strong>
+            {financeDetails && count>0 && <button type="button" className="text-sm font-semibold underline" aria-label={'Voir le détail : '+label} aria-pressed={financeService===service} onClick={()=>setFinanceService(financeService===service?null:service)}>Détail</button>}</li>
         })}</ul>
       </>}
       {period !== 'day' && byPeriod.size > 0 && <table className="w-full text-left text-sm">
@@ -236,7 +240,8 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
           <td className="p-2">{entry.cpp}</td><td className="p-2">{amount(entry.service_fee)}</td>
         </tr>)}</tbody>
       </table></div>}
-      {(page > 0 || total > pageSize) && <div className="flex gap-4">
+      {financeDetails&&<FinanceDetails key={financeStart+':'+financeEnd+':'+financeService} start={financeStart} end={financeEnd} service={financeService} revision={revision} onClear={()=>setFinanceService(null)}/>}
+      {mode!=='summary'&&(page > 0 || total > pageSize) && <div className="flex gap-4">
         <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Précédent</button>
         <button type="button" disabled={(page + 1) * pageSize >= total} onClick={() => setPage(page + 1)}>Suivant</button>
       </div>}

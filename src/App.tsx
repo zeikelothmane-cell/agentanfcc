@@ -129,7 +129,7 @@ export default function App({ onSignOut, role, accountId }: { onSignOut: () => v
         {section==='guided' && <GuidedRequest clients={clients} showSummary={isAdmin} onClientSaved={client=>setClients(old=>[client,...old])}/>}
         {section==='finance' && isAdmin && <>
           <PageHeader title="Finances"/>
-          <ServiceRegister revision={financeVersion} mode="summary" defaultPeriod="month"/>
+          <ServiceRegister revision={financeVersion} mode="summary" defaultPeriod="month" financeDetails/>
         </>}
       </div>
     </main>
