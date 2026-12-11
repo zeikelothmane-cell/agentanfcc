@@ -33,7 +33,7 @@ type Summary = { period: string; service: FinanceService; dossiers: number; fees
 type Period = 'all' | 'day' | 'month' | 'year'
 const pageSize = 25
 const dossierIcons = { property: FileCheck2, plan: MapIcon, area: Ruler }
-const financialServices=[...serviceOptions,'commercial_register','urbanisme','ziara'] as const
+const financialServices=[...serviceOptions,'commercial_register','urbanisme','ziara','immatriculation'] as const
 const dossierDate = new Intl.DateTimeFormat('fr-MA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 function titleLabel(key: string) {
@@ -228,11 +228,11 @@ export default function ServiceRegister({ revision, mode = 'history', defaultPer
         {!adminAccountId&&<p className="text-sm text-slate-600">Pour supprimer un dossier, transmets son CPP à l’administrateur.</p>}
       </> : <>
         <dl className="studio-metrics">
-          <div><dt>Dossiers enregistrés</dt><dd>{total}</dd></div>
+          <div><dt>Opérations enregistrées</dt><dd>{total}</dd></div>
           <div><dt>Frais de service facturés</dt><dd>{amount(fees)}</dd></div>
         </dl>
         <ul className="studio-breakdown">{financialServices.filter(service=>mode==='summary'||serviceOptions.some(ancfcc=>ancfcc===service)).map(service => {
-          const Icon = service==='commercial_register'||service==='urbanisme'||service==='ziara'?FileCheck2:dossierIcons[service]
+          const Icon = service==='commercial_register'||service==='urbanisme'||service==='ziara'||service==='immatriculation'?FileCheck2:dossierIcons[service]
           const label = financeLabel(service)
           const serviceRows=summary.filter(row => row.service === service)
           const count=serviceRows.reduce((sum,row)=>sum+Number(row.dossiers),0)
