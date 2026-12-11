@@ -23,8 +23,8 @@ try{
  let calls=0
  await page.route('**/rest/v1/rc_service_fees*',r=>r.fulfill({json:entries.filter(e=>e.owner_id==='op1')
   .map(({owner_id,service_fee,version,...row})=>row)}))
- await page.route('**/rest/v1/rpc/admin_rc_operation_cards',r=>r.fulfill({json:entries}))
- await page.route('**/rest/v1/rpc/admin_manage_rc_operation',async r=>{
+ await page.route('**/rest/v1/rpc/admin_rc_tracking_cards',r=>r.fulfill({json:entries}))
+ await page.route('**/rest/v1/rpc/admin_manage_rc_tracking_operation',async r=>{
   calls++
   const p=r.request().postDataJSON()
   const index=entries.findIndex(e=>e.owner_id===p.p_owner_id&&e.visit_id===p.p_visit_id&&e.version===p.p_version)

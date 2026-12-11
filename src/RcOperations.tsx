@@ -7,14 +7,15 @@ import GuidedDialog from './GuidedDialog'
 import DepositTicketDialog from './DepositTicketDialog'
 
 import RcDossierCard from './RcDossierCard'
+import {RcTrackingActions,readRcTracking} from './RcTracking'
 
-type Row={visit_id:string;rc_number:string|null;rc_court:string|null;operation_kind:string|null;business_date:string}
+type Row={visit_id:string;rc_number:string|null;rc_court:string|null;operation_kind:string|null;business_date:string;tracking_code?:string|null;tracking_email?:string|null}
 type AdminRow=Row&{owner_id:string;service_fee:number;version:number;operator_name?:string}
 type Change={kind:'edit'|'delete';row:AdminRow}
 const pageSize=20
 const businessDate=new Intl.DateTimeFormat('fr-MA',{dateStyle:'long',timeZone:'UTC'})
 
-export default function RcOperations({revision,isAdmin=false,onChanged}:{revision:number;isAdmin?:boolean;onChanged:()=>void}){
+export default function RcOperations({revision,isAdmin=false,onChanged,defaultEmail=''}:{revision:number;isAdmin?:boolean;onChanged:()=>void;defaultEmail?:string}){
  const [filter,setFilter]=useState('')
  const [search,setSearch]=useState('')
  const [page,setPage]=useState(0)
@@ -32,9 +33,9 @@ export default function RcOperations({revision,isAdmin=false,onChanged}:{revisio
   setLoading(true);setLoadError(false);setRows([])
   const offset=page*pageSize
   let query
-  if(isAdmin)query=supabase.rpc('admin_rc_operation_cards',{p_rc_number:search||null,p_offset:offset})
+  if(isAdmin)query=supabase.rpc('admin_rc_tracking_cards',{p_rc_number:search||null,p_offset:offset})
   else{
-   let own=supabase.from('rc_service_fees').select('visit_id,rc_number,rc_court,operation_kind,business_date')
+   let own=supabase.from('rc_service_fees').select('visit_id,rc_number,rc_court,operation_kind,business_date,tracking_code,tracking_email')
    if(search)own=own.eq('rc_number',search)
    query=own.order('created_at',{ascending:false}).order('visit_id').range(offset,offset+pageSize)
   }
@@ -75,10 +76,12 @@ export default function RcOperations({revision,isAdmin=false,onChanged}:{revisio
       details={<>
        <div><dt><CalendarDays size={15} aria-hidden="true"/> Date</dt><dd><time dateTime={row.business_date}>{businessDate.format(new Date(row.business_date+'T00:00:00Z'))}</time></dd></div>
        <div><dt><Landmark size={15} aria-hidden="true"/> Tribunal</dt><dd>{row.rc_court||'Non renseigné'}</dd></div>
+       {row.tracking_code&&<div><dt>Code de demande</dt><dd dir="ltr">{row.tracking_code}</dd></div>}
        {admin&&<div><dt><Wallet size={15} aria-hidden="true"/> Frais de service</dt><dd>{amount(Number(admin.service_fee))}</dd></div>}
       </>}
       actions={<>
-       <button type="button" className="dossier-follow" onClick={()=>setTicket(row)}>Ticket de dépôt</button>
+       {row.tracking_code&&<RcTrackingActions tracking={{code:row.tracking_code,email:row.tracking_email??null}} primary/>}
+       <button type="button" className={row.tracking_code?'dossier-edit':'dossier-follow'} onClick={()=>setTicket(row)}>Ticket de dépôt</button>
        {admin&&<>
         <button type="button" className="dossier-edit" onClick={()=>{setNotice('');setChange({kind:'edit',row:admin})}}><Pencil size={15} aria-hidden="true"/> Modifier</button>
         <button type="button" className="dossier-remove" onClick={()=>{setNotice('');setChange({kind:'delete',row:admin})}} aria-label="Supprimer" title="Supprimer"><Trash2 size={16} aria-hidden="true"/></button>
@@ -91,17 +94,19 @@ export default function RcOperations({revision,isAdmin=false,onChanged}:{revisio
     <button type="button" disabled={!hasMore} onClick={()=>setPage(page+1)}>Suivant</button>
    </div>}
    {ticket&&<DepositTicketDialog close={()=>setTicket(null)} ticket={{firstName:'',lastName:'',service:ticket.operation_kind||'Registre du commerce',businessDate:ticket.business_date,rc:{number:ticket.rc_number,court:ticket.rc_court}}}/>}
-   {isAdmin&&change&&<ManageRcOperation change={change} close={()=>setChange(null)} onSaved={message=>{setChange(null);setNotice(message);onChanged()}}/>}
+   {isAdmin&&change&&<ManageRcOperation change={change} defaultEmail={defaultEmail} close={()=>setChange(null)} onSaved={message=>{setChange(null);setNotice(message);onChanged()}}/>}
  </section>
 }
 
-function ManageRcOperation({change,close,onSaved}:{change:Change;close:()=>void;onSaved:(message:string)=>void}){
+function ManageRcOperation({change,close,onSaved,defaultEmail}:{change:Change;defaultEmail:string;close:()=>void;onSaved:(message:string)=>void}){
  const {row,kind}=change
  const isDelete=kind==='delete'
  const [number,setNumber]=useState(row.rc_number||'')
  const [court,setCourt]=useState(row.rc_court||'')
  const [operation,setOperation]=useState(row.operation_kind||standardRcOperation)
  const [price,setPrice]=useState(String(row.service_fee))
+ const [code,setCode]=useState(row.tracking_code??'')
+ const [email,setEmail]=useState<string|null>(row.tracking_email??null)
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
  const writing=useRef(false)
@@ -110,12 +115,15 @@ function ManageRcOperation({change,close,onSaved}:{change:Change;close:()=>void;
   if(!supabase||writing.current)return
   const parsedNumber=parseRcNumber(number),fee=parseRcFee(price)
   if(!isDelete&&(!parsedNumber||!operation.trim()||fee===null)){setError('Vérifie le numéro RC, la nature de l’opération et le prix.');return}
+  const tracking=!isDelete&&code.trim()?readRcTracking(code,email??defaultEmail):null
+  if(!isDelete&&code.trim()&&!tracking){setError('Vérifie le code de demande et l’adresse e-mail du dépôt.');return}
   writing.current=true;setBusy(true);setError('')
   try{
-   const {data,error}=await supabase.rpc('admin_manage_rc_operation',{
+   const {data,error}=await supabase.rpc('admin_manage_rc_tracking_operation',{
     p_owner_id:row.owner_id,p_visit_id:row.visit_id,p_version:row.version,p_delete:isDelete,
     p_rc_number:isDelete?null:parsedNumber,p_rc_court:isDelete?null:court.trim()||null,
-    p_operation_kind:isDelete?null:operation.trim(),p_service_fee:isDelete?null:fee
+    p_operation_kind:isDelete?null:operation.trim(),p_service_fee:isDelete?null:fee,
+    p_tracking_code:tracking?.code??null,p_tracking_email:tracking?.email??null
    })
    if(error)throw error
    if(data!==true){setError('Cette opération a changé entre-temps. Ferme la fenêtre et recharge la liste.');return}
@@ -132,6 +140,8 @@ function ManageRcOperation({change,close,onSaved}:{change:Change;close:()=>void;
       <label>Tribunal d’immatriculation (facultatif)<input className="input" value={court} maxLength={160} onChange={e=>setCourt(e.target.value)}/></label>
       <label>Opération<input className="input" value={operation} required maxLength={100} onChange={e=>setOperation(e.target.value)}/></label>
       <label>Prix du service (DH)<input className="input" value={price} required inputMode="decimal" maxLength={11} onChange={e=>setPrice(e.target.value)}/></label>
+      <label>Code de demande<input className="input" dir="ltr" value={code} maxLength={120} onChange={e=>setCode(e.target.value)}/></label>
+      <label>Adresse e-mail du dépôt<input className="input" dir="ltr" type="email" value={email??(code.trim()?defaultEmail:'')} maxLength={254} required={!!code.trim()} onChange={e=>setEmail(e.target.value)}/></label>
      </fieldset>}
    {error&&<p role="alert" className="text-red-700">{error}</p>}
    <div className="guided-dialog-actions">
