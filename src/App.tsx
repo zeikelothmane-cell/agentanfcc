@@ -9,6 +9,7 @@ import {useRcPortalReturn} from './RcPortalReturn'
 import RcOperations from './RcOperations'
 import PortalOperations from './PortalOperations'
 import PlateRegister from './PlateRegister'
+import CashRegister from './CashRegister'
 import {usePortalReturn} from './PortalReturn'
 import {portalServices,type PortalService} from './portalServices'
 import { StudioBrand } from './StudioVisual'
@@ -28,6 +29,7 @@ const navigation = [
   { id: 'urbanisme', label: portalServices.urbanisme.label, icon: MapIcon },
   { id: 'ziara', label: portalServices.ziara.label, icon: CalendarDays },
   { id: 'plates', label: 'Immatriculations', icon: CarFront },
+  { id: 'cash', label: 'Caisse', icon: WalletCards },
   { id: 'finance', label: 'Finances', icon: WalletCards },
 ] as const
 
@@ -124,6 +126,7 @@ export default function App({ onSignOut, role, accountId }: { onSignOut: () => v
               <button type="button" onClick={()=>navigate('guided')}><ShieldCheck size={22}/><span>Assistant ANCFCC</span><ArrowUpRight size={19}/></button>
               <button type="button" onClick={()=>navigate('clients')}><Users size={22}/><span>Clients <small>{clients.length} {clients.length===1?'fiche':'fiches'}</small></span><ArrowUpRight size={19}/></button>
               <button type="button" onClick={()=>navigate('plates')}><CarFront size={22}/><span>Immatriculations</span><ArrowUpRight size={19}/></button>
+              <button type="button" onClick={()=>navigate('cash')}><WalletCards size={22}/><span>Caisse</span><ArrowUpRight size={19}/></button>
               {isAdmin && <button type="button" onClick={()=>navigate('finance')}><WalletCards size={22}/><span>Finances</span><ArrowUpRight size={19}/></button>}
             </div>
           </section>
@@ -150,6 +153,7 @@ export default function App({ onSignOut, role, accountId }: { onSignOut: () => v
         </>}
         {section==='guided' && <GuidedRequest clients={clients} showSummary={isAdmin} onClientSaved={client=>setClients(old=>[client,...old])}/>}
         {section==='plates' && <PlateRegister clients={clients} isAdmin={isAdmin} onChanged={()=>setFinanceVersion(n=>n+1)}/>}
+        {section==='cash' && <CashRegister/>}
         {section==='finance' && isAdmin && <>
           <PageHeader title="Finances"/>
           <ServiceRegister revision={financeVersion} mode="summary" defaultPeriod="month" financeDetails/>

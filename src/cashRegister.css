@@ -1,0 +1,20 @@
+.cash-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.65rem;margin-block:.8rem}
+.cash-totals>div{border:1px solid #e2e8f0;border-radius:.7rem;padding:.65rem}
+.cash-totals dt{font-size:.85rem}.cash-totals dd{font-weight:700}
+.cash-table{width:100%;border-collapse:collapse;text-align:start;font-size:.86rem}
+.cash-table :is(th,td){padding:.45rem .55rem;border-bottom:1px solid #e2e8f0;text-align:start;vertical-align:top;overflow-wrap:anywhere}
+.cash-table th{background:#f1f5f9}
+.cash-report :is(h2,h3){font-weight:750;margin-block:1rem .45rem}
+.cash-report h2{font-size:1.2rem}
+.cash-report-print{display:none}
+@page cash-report {size:A4;margin:12mm;}
+@media print{
+ body.cash-report-mode{display:block!important;margin:0!important;padding:0!important;overflow:visible!important;background:white!important;color:black!important}
+ body.cash-report-mode>:not(.cash-report-print){display:none!important}
+ body.cash-report-mode>.cash-report-print{display:block!important;page:cash-report}
+ .cash-report-print .cash-report{font-size:10pt}
+ .cash-report-print .cash-table{font-size:9pt}
+ .cash-report-print .cash-table thead{display:table-header-group}
+ .cash-report-print .cash-table tr{break-inside:avoid}
+ .cash-report-print .cash-report h3{break-after:avoid}
+}
