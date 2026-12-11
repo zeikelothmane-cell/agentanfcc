@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, ArrowRight, ArrowUpRight, FileText, LayoutDashboard, Map as MapIcon, CalendarDays, Menu, Pencil, Plus, Search, ShieldCheck, Trash2, Users, WalletCards, X } from 'lucide-react'
+import { AlertCircle, ArrowRight, ArrowUpRight, FileText, LayoutDashboard, Map as MapIcon, CalendarDays, CarFront, Menu, Pencil, Plus, Search, ShieldCheck, Trash2, Users, WalletCards, X } from 'lucide-react'
 import IdentityEntry, { emptyIdentity, arabicValues, type Identity } from './IdentityEntry'
 import GuidedRequest from './GuidedRequest'
 import ServiceRegister from './ServiceRegister'
@@ -8,6 +8,7 @@ import {justiceRC} from './commercialRegister'
 import {useRcPortalReturn} from './RcPortalReturn'
 import RcOperations from './RcOperations'
 import PortalOperations from './PortalOperations'
+import PlateRegister from './PlateRegister'
 import {usePortalReturn} from './PortalReturn'
 import {portalServices,type PortalService} from './portalServices'
 import { StudioBrand } from './StudioVisual'
@@ -26,6 +27,7 @@ const navigation = [
   { id: 'commercial', label: 'Registre du commerce', icon: FileText },
   { id: 'urbanisme', label: portalServices.urbanisme.label, icon: MapIcon },
   { id: 'ziara', label: portalServices.ziara.label, icon: CalendarDays },
+  { id: 'plates', label: 'Immatriculations', icon: CarFront },
   { id: 'finance', label: 'Finances', icon: WalletCards },
 ] as const
 
@@ -121,6 +123,7 @@ export default function App({ onSignOut, role, accountId }: { onSignOut: () => v
             <div className="studio-feature-links">
               <button type="button" onClick={()=>navigate('guided')}><ShieldCheck size={22}/><span>Assistant ANCFCC</span><ArrowUpRight size={19}/></button>
               <button type="button" onClick={()=>navigate('clients')}><Users size={22}/><span>Clients <small>{clients.length} {clients.length===1?'fiche':'fiches'}</small></span><ArrowUpRight size={19}/></button>
+              <button type="button" onClick={()=>navigate('plates')}><CarFront size={22}/><span>Immatriculations</span><ArrowUpRight size={19}/></button>
               {isAdmin && <button type="button" onClick={()=>navigate('finance')}><WalletCards size={22}/><span>Finances</span><ArrowUpRight size={19}/></button>}
             </div>
           </section>
@@ -146,6 +149,7 @@ export default function App({ onSignOut, role, accountId }: { onSignOut: () => v
           </div>)}
         </>}
         {section==='guided' && <GuidedRequest clients={clients} showSummary={isAdmin} onClientSaved={client=>setClients(old=>[client,...old])}/>}
+        {section==='plates' && <PlateRegister clients={clients} isAdmin={isAdmin} onChanged={()=>setFinanceVersion(n=>n+1)}/>}
         {section==='finance' && isAdmin && <>
           <PageHeader title="Finances"/>
           <ServiceRegister revision={financeVersion} mode="summary" defaultPeriod="month" financeDetails/>

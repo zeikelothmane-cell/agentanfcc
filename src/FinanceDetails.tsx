@@ -5,15 +5,15 @@ import GuidedDialog from './GuidedDialog'
 
 import {portalKind,portalServices,type PortalService} from './portalServices'
 
-export type FinanceService=AncfccService|'commercial_register'|PortalService
-type Row={owner_id:string;entry_id:string;source:'ancfcc'|'rc'|'portal';service:FinanceService;business_date:string;created_at:string;
+export type FinanceService=AncfccService|'commercial_register'|PortalService|'immatriculation'
+type Row={owner_id:string;entry_id:string;source:'ancfcc'|'rc'|'portal'|'plate';service:FinanceService;business_date:string;created_at:string;
  creator_email:string|null;client_name:string|null;reference:string|null;title_keys:string[]|null;rc_court:string|null;rc_operation:string|null;
  service_fee:number;payment_status:'paid'|'on_account'|null;customer_due:number|null;received:number|null;receipt_revision:string|null}
 const size=25
-export const financeLabel=(service:FinanceService)=>service==='commercial_register'?'Registre du commerce':service==='urbanisme'||service==='ziara'?portalServices[service].label:services[service].label
+export const financeLabel=(service:FinanceService)=>service==='immatriculation'?'Plaques d’immatriculation':service==='commercial_register'?'Registre du commerce':service==='urbanisme'||service==='ziara'?portalServices[service].label:services[service].label
 const key=(r:Row)=>r.source+':'+r.owner_id+':'+r.entry_id
 const dateFormat=new Intl.DateTimeFormat('fr-MA',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Casablanca'})
-function ref(r:Row){if(r.source==='portal')return portalKind(r.service as PortalService,r.rc_operation??'');return r.reference?(r.source==='rc'?'RC ':'CPP ')+r.reference:r.source==='rc'?'Numéro RC non renseigné':'CPP non renseigné'}
+function ref(r:Row){if(r.source==='plate')return 'Plaque d’immatriculation';if(r.source==='portal')return portalKind(r.service as PortalService,r.rc_operation??'');return r.reference?(r.source==='rc'?'RC ':'CPP ')+r.reference:r.source==='rc'?'Numéro RC non renseigné':'CPP non renseigné'}
 function title(key:string){try{const p=JSON.parse(key);if(Array.isArray(p))return p.filter(Boolean).join(' / ')}catch{/* older plain-text titles */}return key}
 function cash(r:Row){return r.received===null?'Montant non renseigné':amount(Number(r.received))}
 
@@ -71,7 +71,7 @@ function FinanceDossier({row:r,close,saved}:{row:Row;close:()=>void;saved:()=>vo
   }catch{setError('Impossible d’enregistrer le montant.')}
   finally{pending.current=false;setBusy(false)}
  }
- return <GuidedDialog title={r.source==='portal'?'Opération · '+financeLabel(r.service):r.source==='rc'?'Opération du registre du commerce':'Dossier ANCFCC'} onCancel={()=>{if(!busy)close()}}>
+ return <GuidedDialog title={r.source==='plate'?'Plaque d’immatriculation':r.source==='portal'?'Opération · '+financeLabel(r.service):r.source==='rc'?'Opération du registre du commerce':'Dossier ANCFCC'} onCancel={()=>{if(!busy)close()}}>
   <div className="space-y-3 text-sm">
    <p className="break-words text-base"><strong>{ref(r)}</strong>{r.client_name?' · '+r.client_name:''}</p>
    <dl className="grid gap-2 sm:grid-cols-2">
