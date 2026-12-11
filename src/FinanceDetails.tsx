@@ -13,7 +13,7 @@ const size=25
 export const financeLabel=(service:FinanceService)=>service==='immatriculation'?'Plaques d’immatriculation':service==='commercial_register'?'Registre du commerce':service==='urbanisme'||service==='ziara'?portalServices[service].label:services[service].label
 const key=(r:Row)=>r.source+':'+r.owner_id+':'+r.entry_id
 const dateFormat=new Intl.DateTimeFormat('fr-MA',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Casablanca'})
-function ref(r:Row){if(r.source==='plate')return 'Plaque d’immatriculation';if(r.source==='portal')return portalKind(r.service as PortalService,r.rc_operation??'');return r.reference?(r.source==='rc'?'RC ':'CPP ')+r.reference:r.source==='rc'?'Numéro RC non renseigné':'CPP non renseigné'}
+function ref(r:Row){if(r.source==='plate')return r.reference||'Plaque d’immatriculation';if(r.source==='portal')return portalKind(r.service as PortalService,r.rc_operation??'');return r.reference?(r.source==='rc'?'RC ':'CPP ')+r.reference:r.source==='rc'?'Numéro RC non renseigné':'CPP non renseigné'}
 function title(key:string){try{const p=JSON.parse(key);if(Array.isArray(p))return p.filter(Boolean).join(' / ')}catch{/* older plain-text titles */}return key}
 function cash(r:Row){return r.received===null?'Montant non renseigné':amount(Number(r.received))}
 

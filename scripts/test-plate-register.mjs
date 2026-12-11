@@ -25,9 +25,9 @@ try{
    return r.fulfill({json:{count:plates.length,total:plates.reduce((n,x)=>n+x.price,0),plates,
     clients:plates.length?[{key:'1',name:plates[0].client_name,count:plates.length,amount:plates.reduce((n,x)=>n+x.price,0)}]:[]}})
   }
-  if(path.endsWith('/plate_register_add')){
+  if(path.endsWith('/plate_register_add_vehicle')){
    attempts.push(p.p_id)
-   if(!entries.some(x=>x.id===p.p_id))entries.push({id:p.p_id,client_name:p.p_client_name,price:p.p_price,created_at:'2026-12-11T12:00:00Z',operator_name:'Exemple opérateur',version:0})
+   if(!entries.some(x=>x.id===p.p_id))entries.push({id:p.p_id,client_name:p.p_registration,registration:p.p_registration,price:p.p_price,created_at:'2026-12-11T12:00:00Z',operator_name:'Exemple opérateur',version:0})
    if(attempts.length===1)return r.abort()
    return r.fulfill({json:'2026-12-11'})
   }
@@ -42,8 +42,8 @@ try{
  await page.goto(url+'/plate-test.html')
  const tab=page.getByRole('button',{name:'Immatriculations',exact:true}).filter({visible:true})
  await tab.click()
- const name=page.getByLabel('Nom du client ou de l’entreprise')
- await name.fill('Client Test')
+ const name=page.getByLabel('Numéro d’immatriculation')
+ await name.fill('12345 أ 6')
  await page.getByLabel('Prix par plaque (DH)').fill('25,50')
  const add=page.getByRole('button',{name:'+1 plaque',exact:true})
  await add.click()
@@ -53,14 +53,14 @@ try{
  assert.equal(attempts[0],attempts[1])
  await page.getByLabel('Prix par plaque (DH)').fill('30')
  await add.click()
- const count=page.getByRole('list',{name:'Totaux par client'})
+ const count=page.getByRole('list',{name:'Totaux par immatriculation'})
  await count.getByText(/2 plaques.*55,50/).waitFor()
  assert.equal(await page.getByRole('button',{name:/Modifier le prix|Supprimer la plaque/}).count(),0)
  await page.getByLabel('Jour à consulter').fill('2020-01-01')
  await page.getByText('Aucune plaque enregistrée ce jour.').waitFor()
  await page.goto(url+'/plate-test.html?admin')
  await tab.click()
- const cards=page.getByRole('article',{name:'Client Test'})
+ const cards=page.getByRole('article',{name:'12345 أ 6'})
  await cards.first().getByText('Exemple opérateur',{exact:true}).waitFor()
  await cards.first().getByRole('button',{name:'Modifier le prix'}).click()
  const dialog=page.getByRole('dialog')
@@ -71,5 +71,5 @@ try{
  await dialog.getByRole('button',{name:'Confirmer la suppression'}).click()
  await count.getByText(/1 plaque.*30,00/).waitFor()
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true)
- console.log('PASS: menu and mobile form, +1 per click, retry deduplication, client totals, date filter and admin correction.')
+ console.log('PASS: menu and mobile form, +1 per click, retry deduplication, registration totals, date filter and admin correction.')
 }finally{await browser?.close();server.kill();rmSync(html,{force:true})}
