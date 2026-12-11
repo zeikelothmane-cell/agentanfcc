@@ -27,7 +27,7 @@ try{
   create table public.ancfcc_service_register(owner_id uuid,id uuid,service text,business_date date,created_at timestamptz,first_name text,last_name text,cpp text,title_keys text[],service_fee numeric,customer_payment_status text,customer_due numeric);
   create table public.rc_service_fees(owner_id uuid,visit_id uuid,business_date date,created_at timestamptz,rc_number text,rc_court text,operation_kind text,service_fee numeric,deleted_at timestamptz);
  `)
- for(const path of ['20261209004000_admin_finance_dossiers.sql','20261209154249_external_portal_operations.sql','20261211133253_daily_plate_register.sql']){
+ for(const path of ['20261209004000_admin_finance_dossiers.sql','20261209154249_external_portal_operations.sql','20261211133253_daily_plate_register.sql','20261211134100_plate_registration_number.sql']){
   await db.exec(readFileSync(new URL('../supabase/migrations/'+path,import.meta.url),'utf8'))
  }
  await db.exec('set role anon');await assert.rejects(day(),{code:'42501'})
@@ -42,7 +42,7 @@ try{
  const own=await day()
  assert.equal(own.count,2)
  assert.equal(own.total,55.5)
- assert.deepEqual(own.clients,[{key:'id:'+ownClient,name:'Client Test',count:2,amount:55.5}])
+ assert.deepEqual(own.clients,[{key:'id:'+ownClient,name:'Sans immatriculation · Client Test',count:2,amount:55.5}])
  assert.equal(own.plates[0].operator_name,null)
  assert.deepEqual((await day(2)).plates,[])
  assert.equal((await day(2)).count,2)
@@ -50,7 +50,7 @@ try{
  await actor(op2)
  assert.equal((await day()).count,0)
  await add(third,null,' Atelier   Autre ',15)
- assert.equal((await day()).clients[0].name,'Atelier Autre')
+ assert.equal((await day()).clients[0].name,'Sans immatriculation · Atelier Autre')
  await actor(admin)
  const team=await day()
  assert.equal(team.count,3)
@@ -61,6 +61,18 @@ try{
  const ledger=()=>q("select source,service,service_fee,received from public.admin_finance_details(current_date-2,current_date+2,'immatriculation',0)")
  assert.equal((await ledger()).length,3)
  assert.deepEqual(await q("select public.admin_finance_record_receipt('plate',$1,$2,12,null) as ok",[op,first]),[{ok:true}])
+ const vehicle=(id,client,number,price)=>q('select public.plate_register_add_vehicle($1,$2,$3,$4) as date',[id,client,number,price])
+ const plate1='50000000-0000-4000-8000-000000000001',plate2='50000000-0000-4000-8000-000000000002'
+ await assert.rejects(vehicle(plate1,null,'Texte',10),{code:'22023'})
+ await vehicle(plate1,null,'١٢٣ | أ | ٦',10)
+ await vehicle(plate1,null,'789 أ 6',10) // A retry does not replace a saved plate number.
+ await vehicle(plate2,null,'123-أ-6',12)
+ const group=(await day()).clients.find(x=>x.key==='registration:123 أ 6')
+ assert.equal(group.count,2);assert.equal(group.amount,22)
+ assert.equal((await day()).plates.find(x=>x.id===plate1).registration,'123 | أ | 6')
+ assert.deepEqual((await q("select client_name, reference from public.admin_finance_details(current_date-2,current_date+2,'immatriculation',0) where entry_id=$1",[plate1]))[0],{client_name:null,reference:'123 | أ | 6'})
+ assert.deepEqual(await edit(plate1,0,true,null),[{ok:true}])
+ assert.deepEqual(await edit(plate2,0,true,null),[{ok:true}])
  const summary=()=>q("select service,dossiers,fees from public.ancfcc_service_summary(current_date-2,current_date+2,'day') where service='immatriculation'")
  assert.deepEqual((await summary()).map(x=>[x.service,Number(x.dossiers),Number(x.fees)]),[['immatriculation',3,80]])
  assert.deepEqual(await edit(first,1,true,null),[{ok:true}])
