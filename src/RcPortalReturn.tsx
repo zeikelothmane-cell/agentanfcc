@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {supabase} from './session'
 import GuidedDialog from './GuidedDialog'
 import {amount} from './ancfccServices'
-import {RcTrackingActions,readRcTracking,type RcTracking} from './RcTracking'
+import {RcFollowFavourite,RcTrackingActions,readRcTracking,type RcTracking} from './RcTracking'
 import {parseRcFee,parseRcVisit,parseRcNumber,standardRcOperation,type RcVisit} from './rcPortalFee'
 
 export function useRcPortalReturn(accountId:string,onSaved:()=>void){
@@ -98,7 +98,7 @@ export function useRcPortalReturn(accountId:string,onSaved:()=>void){
  const content=<>
   {pending&&!panel&&<button type="button" className="guided-button guided-button-secondary" onClick={()=>setPanel('question')}>Reprendre le suivi de la demande RC</button>}
   {notice&&<div className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900"><p role="status">{notice}</p>
-   {savedTracking&&<RcTrackingActions tracking={savedTracking}/>}
+   {savedTracking&&<><RcTrackingActions tracking={savedTracking}/><div className="w-full"><RcFollowFavourite/></div></>}
   </div>}
   {panel&&<GuidedDialog title={panel==='question'?'As-tu envoyé une demande de RC ?':'Enregistrer l’opération RC'} onCancel={()=>{if(!busy)setPanel(null)}}>
    {panel==='question'?<>

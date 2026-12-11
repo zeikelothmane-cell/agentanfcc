@@ -7,7 +7,7 @@ import GuidedDialog from './GuidedDialog'
 import DepositTicketDialog from './DepositTicketDialog'
 
 import RcDossierCard from './RcDossierCard'
-import {RcTrackingActions,readRcTracking} from './RcTracking'
+import {RcFollowFavourite,RcTrackingActions,readRcTracking} from './RcTracking'
 
 type Row={visit_id:string;rc_number:string|null;rc_court:string|null;operation_kind:string|null;business_date:string;tracking_code?:string|null;tracking_email?:string|null}
 type AdminRow=Row&{owner_id:string;service_fee:number;version:number;operator_name?:string}
@@ -59,6 +59,7 @@ export default function RcOperations({revision,isAdmin=false,onChanged,defaultEm
  }
  return <section className="space-y-3 rounded-xl bg-white p-4" aria-label="Opérations du registre du commerce">
   <h2 className="font-bold">Opérations RC</h2>
+  <RcFollowFavourite/>
   {!isAdmin&&<p className="text-sm text-slate-600">Pour supprimer une opération, transmets le numéro RC et la date à l’administrateur.</p>}
   <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
    <label>Rechercher par numéro RC<input className="input" inputMode="numeric" value={filter} maxLength={20} onChange={e=>setFilter(e.target.value)}/></label>
