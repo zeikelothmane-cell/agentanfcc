@@ -28,6 +28,8 @@ try{
  await migrate('_commercial_register_cases.sql')
  await migrate('_admin_rc_operation_controls.sql')
  await migrate('_rc_dossier_cards.sql')
+ await migrate('_rc_request_tracking.sql')
+ await db.exec("insert into private.rc_tracking_settings(email) values ('atelier@example.test')")
  await db.exec(`
   insert into public.rc_service_fees(owner_id,rc_number,service_fee,deleted_at)
    values ('${admin}','0001',30,null),('${op}','0002',40,null),('${op}','0003',70,now());
@@ -38,9 +40,18 @@ try{
  const actor=async id=>db.query("select set_config('request.jwt.claim.sub',$1,false)",[id])
  const cases=async(filter='all',offset=0)=>(await db.query('select * from public.admin_rc_case_cards($1,$2)',[filter,offset])).rows
  const ops=async(rc=null,offset=0)=>(await db.query('select * from public.admin_rc_operation_cards($1,$2)',[rc,offset])).rows
+ const tracked=async n=>(await db.query('select * from public.admin_rc_tracking_cards($1,0)',[n])).rows
+ const defaults=async()=>(await db.query('select public.rc_tracking_default_email() as email')).rows[0].email
+ const manage=async(id,rev,code,email)=>(await db.query("select public.admin_manage_rc_tracking_operation($1,$2,$3,false,'0002',null,'Extrait',42,$4,$5) as ok",[op,id,rev,code,email])).rows[0].ok
  await db.exec('set role anon');await assert.rejects(cases(),{code:'42501'});await assert.rejects(ops(),{code:'42501'})
+ await assert.rejects(defaults(),{code:'42501'})
  await db.exec('reset role;set role authenticated');await actor(op)
  await assert.rejects(cases(),{code:'42501'});await assert.rejects(ops(),{code:'42501'})
+ assert.equal(await defaults(),'atelier@example.test')
+ await assert.rejects(tracked(null),{code:'42501'})
+ await assert.rejects(db.query('select email from private.rc_tracking_settings'),{code:'42501'})
+ const vid=(await db.query("select visit_id from public.rc_service_fees where rc_number='0002'")).rows[0].visit_id
+ await assert.rejects(manage(vid,0,'TEST-123','atelier@example.test'),{code:'42501'})
  assert.deepEqual((await db.query('select rc_number from public.rc_service_fees')).rows,[{rc_number:'0002'}])
  assert.deepEqual((await db.query('select rc_number from public.commercial_register_cases')).rows,[{rc_number:'0002'}])
  await actor(admin)
@@ -54,5 +65,16 @@ try{
  assert.equal((await ops()).length,2)
  assert.deepEqual((await ops('0002')).map(r=>r.operator_name),['Ghizlane'])
  assert.deepEqual(await ops('0003'),[])
+ assert.equal(await manage(vid,0,'TEST-123','atelier@example.test'),true)
+ assert.equal(await manage(vid,0,'WRONG','autre@example.test'),false)
+ const [record]=await tracked('0002')
+ assert.equal(record.tracking_code,'TEST-123')
+ assert.equal(record.tracking_email,'atelier@example.test')
+ assert.equal(Number(record.service_fee),42)
+ await assert.rejects(manage(vid,1,'REJECT','invalid'),{code:'23514'})
+ assert.equal((await tracked('0002'))[0].version,1)
+ await actor(op)
+ assert.deepEqual((await db.query('select tracking_code,tracking_email from public.rc_service_fees')).rows,
+  [{tracking_code:'TEST-123',tracking_email:'atelier@example.test'}])
  console.log('PASS : cartes RC réservées à l’admin pour l’équipe, attribution, coordonnées restreintes, filtres et lignes supprimées exclues.')
 }finally{await db.close()}
