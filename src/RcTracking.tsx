@@ -1,8 +1,8 @@
-import {useRef,useState,type MouseEvent} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {ArrowUpRight,Copy} from 'lucide-react'
 import GuidedDialog from './GuidedDialog'
+import {rcTrackingFavourite,rcTrackingFilled,rcTrackingOrigin,rcTrackingRequest,rcTrackingUrl} from './rcTrackingFavourite'
 
-export const rcTrackingUrl='https://servicesenligne.justice.gov.ma/#/suiviDemande'
 export type RcTracking={code:string;email:string|null}
 export function readRcTracking(code:string,email:string):RcTracking|null{
  const c=code.trim(),e=email.trim()
@@ -73,36 +73,63 @@ function RcTrackingDialog({tracking,close}:{tracking:RcTracking;close:()=>void})
  </GuidedDialog>
 }
 
+export function RcFollowFavourite(){
+ const [notice,setNotice]=useState(''),[address,setAddress]=useState('')
+ return <details className="text-sm">
+  <summary className="cursor-pointer font-semibold">Installer le favori « Remplir RC »</summary>
+  <p className="my-2">Sur ton Mac, crée un favori nommé « Remplir RC », puis remplace son URL par l’adresse copiée. Cette installation se fait une seule fois.</p>
+  <button className={linkClass} type="button" onClick={async e=>{
+   const value=rcTrackingFavourite(window.location.origin)
+   setAddress('');setNotice('')
+   if(await copyWhileFocused(value,e.currentTarget))setNotice('Adresse du favori copiée.')
+   else setAddress(value)
+  }}>Copier l’adresse du favori RC</button>
+  {address&&<textarea readOnly aria-label="Adresse du favori RC" className="input" rows={3} value={address} onFocus={e=>e.target.select()}/>}
+  {notice&&<p role="status">{notice}</p>}
+ </details>
+}
+
 export function RcTrackingActions({tracking,primary=false}:{tracking:RcTracking;primary?:boolean}){
  const [details,setDetails]=useState(false),[status,setStatus]=useState('')
- const [prepared,setPrepared]=useState(false)
- async function follow(event:MouseEvent<HTMLAnchorElement>){
-  if(prepared){setPrepared(false);return}
-  const origin=event.currentTarget
-  if(copyNow(tracking.code,origin)){setStatus(codeCopied);return}
-  event.preventDefault()
-  // Keep this tab focused until the copy resolves. If successful, the next
-  // user click opens the link without depending on an asynchronous popup.
-  try{
-   await navigator.clipboard.writeText(tracking.code)
-   setStatus(codeCopied+' Clique sur « Ouvrir le portail ».')
-   setPrepared(true)
-  }catch{setDetails(true);setStatus('La copie automatique est bloquée : les champs restent disponibles à copier.')}
+ const pending=useRef<{tab:Window;code:string;email:string;expires:number}|null>(null)
+ const transfer=useRef<MessagePort|null>(null)
+ useEffect(()=>{
+  const receive=(event:MessageEvent)=>{
+   const job=pending.current,port=event.ports[0]
+   if(!job||event.source!==job.tab||event.origin!==rcTrackingOrigin||event.data!==rcTrackingRequest||
+      !port||Date.now()>=job.expires)return
+   pending.current=null
+   transfer.current?.close()
+   transfer.current=port
+   port.onmessage=reply=>{
+    if(reply.data===rcTrackingFilled)setStatus('Code et e-mail remplis sur le portail. Saisis le code de vérification sur le portail.')
+    port.close();if(transfer.current===port)transfer.current=null
+   }
+   port.postMessage({code:job.code,email:job.email})
+   setStatus('Données transmises au favori. Vérifie les deux champs sur le portail.')
+  }
+  window.addEventListener('message',receive)
+  return ()=>{window.removeEventListener('message',receive);pending.current=null;transfer.current?.close()}
+ },[tracking.code,tracking.email])
+ function follow(){
+  if(!tracking.email){setDetails(true);return}
+  const tab=window.open(rcTrackingUrl,'_blank')
+  if(!tab){setStatus('Autorise l’ouverture du portail dans un nouvel onglet.');return}
+  transfer.current?.close();transfer.current=null
+  pending.current={tab,code:tracking.code,email:tracking.email,expires:Date.now()+600_000}
+  setStatus('Dans l’onglet officiel, clique sur le favori « Remplir RC ».')
  }
  async function copyEmail(origin:HTMLElement){
   if(!tracking.email)return
-  setPrepared(false)
   if(await copyWhileFocused(tracking.email,origin))setStatus(emailCopied)
   else {setDetails(true);setStatus('La copie automatique est bloquée : sélectionne l’e-mail dans la fenêtre.')}
  }
  return <>
-  <a className={'guided-button '+(primary?'guided-button-primary':'guided-button-secondary')}
-   href={rcTrackingUrl} target="_blank" rel="noopener noreferrer"
-   onClick={e=>void follow(e)}>
-   {prepared?'Ouvrir le portail':'Suivre la demande'} <ArrowUpRight size={16} aria-hidden="true"/>
-  </a>
+  <button type="button" className={'guided-button '+(primary?'guided-button-primary':'guided-button-secondary')} onClick={follow}>
+   Suivre la demande <ArrowUpRight size={16} aria-hidden="true"/>
+  </button>
   {tracking.email&&<button type="button" className="dossier-edit guided-button guided-button-secondary" onClick={e=>void copyEmail(e.currentTarget)}>Copier l’e-mail</button>}
-  <button type="button" className="dossier-edit guided-button guided-button-secondary" onClick={()=>{setPrepared(false);setDetails(true)}}>Code et e-mail</button>
+  <button type="button" className="dossier-edit guided-button guided-button-secondary" onClick={()=>setDetails(true)}>Code et e-mail</button>
   {status&&<p role="status" className="w-full text-xs text-slate-600">{status}</p>}
   {details&&<RcTrackingDialog tracking={tracking} close={()=>setDetails(false)}/>}
  </>
